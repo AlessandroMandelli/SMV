@@ -1151,4 +1151,5 @@ select:disabled { color: var(--readonly-text); opacity: 1; background: var(--dis
 .materials-table th:first-child { width: 35%; }
 .materials-table .field, .diagnosis-table .field { margin: 0; }
 .materials-table textarea, .diagnosis-table input, .diagnosis-table select, .diagnosis-table textarea { min-width: 0; width: 100%; }
-.materials-table textarea { min-height: 100px; }
+.materials-table textarea { min-height: 40px; height: 40px; }
+.condition-card > .repeat-actions { margin-top: 16px; }

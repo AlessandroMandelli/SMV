@@ -1,4 +1,4 @@
-/* Schede Restauro 3.6.28 — generato dai sorgenti modulari in js/. */
+/* Schede Restauro 3.6.29 — generato dai sorgenti modulari in js/. */
 (() => {
   // js/road.js
   var ROAD_SIZE = { width: 553, height: 949 };
@@ -1587,7 +1587,7 @@
   }
 
   // js/config.js
-  var VERSION = "3.6.28";
+  var VERSION = "3.6.29";
   var PWA_URL = "https://alessandromandelli.github.io/SMV/";
 
   // js/pdf-layout.js
@@ -1598,9 +1598,10 @@
     bottom: 550
   });
   var BODY_WIDTH = PAGE.width - PAGE.margin * 2;
+  var singleLeading = (size) => Math.ceil(size * 2355 / 2048 * 20) / 20;
   var TYPE = Object.freeze({
     body: 9.5,
-    leading: 11.4,
+    leading: singleLeading(9.5),
     section: 10,
     title: 13
   });
@@ -1819,7 +1820,7 @@
     }
     label(page, label2, value, x, top, width, { bold = true, boldValue = false, size = TYPE.body, valueSize = size, minHeight = 12.5 } = {}) {
       const valueX = x + this.width(label2, size, bold) + 5;
-      const leading = Math.max(TYPE.leading, valueSize * 1.2);
+      const leading = Math.max(TYPE.leading, singleLeading(valueSize));
       const valueTop = top + (size - valueSize) * 0.905;
       const lines = this.wrap(value, Math.max(25, width - (valueX - x)), valueSize, boldValue);
       this.text(page, label2, x, top, { bold, size });
@@ -1849,7 +1850,7 @@
         const valueWidth = 346.6 - this.width(label2, TYPE.body, true) - 5;
         const height = Math.max(
           14.5,
-          this.wrap(value, valueWidth, valueSize, boldValue).length * Math.max(TYPE.leading, valueSize * 1.2) + 3
+          this.wrap(value, valueWidth, valueSize, boldValue).length * Math.max(TYPE.leading, singleLeading(valueSize)) + 3
         );
         this.rect(page, x - 1, y - 2, 356.6, height, {
           fill: "#d9d9d9"
@@ -1964,7 +1965,7 @@
     }
     paragraphHeight(label2, value, { size = TYPE.body, labelSize = size, indent = 0, boldLabel = true, boldValue = false } = {}) {
       const start = label2 ? this.report.width(label2, labelSize, boldLabel) + 5 : 0;
-      return this.report.wrap(value, this.width - indent - start, size, boldValue).length * (Math.max(size, labelSize) * 1.2) + 6;
+      return this.report.wrap(value, this.width - indent - start, size, boldValue).length * singleLeading(Math.max(size, labelSize)) + 6;
     }
     paragraph(label2, value, {
       showEmpty = false,
@@ -1979,7 +1980,7 @@
     } = {}) {
       if (!showEmpty && !hasText(value)) return;
       const start = label2 ? this.report.width(label2, labelSize, boldLabel) + 5 : 0;
-      const leading = Math.max(size, labelSize) * 1.2;
+      const leading = singleLeading(Math.max(size, labelSize));
       const pending = String(value ?? "").normalize("NFC").replace(/\r\n?/g, "\n").replace(/ {2,}/g, "	").split("\n");
       const wrap = (text) => this.report.wrap(text, Math.max(30, this.width - indent - start), size, boldValue);
       const height = pending.flatMap(wrap).length * leading + after;
@@ -2067,7 +2068,7 @@
       const headerHeight = Math.max(
         20,
         ...headers.map(
-          (h, i) => this.report.wrap(h, widths[i] - 8, 9.5, true).length * 11.4 + 8
+          (h, i) => this.report.wrap(h, widths[i] - 8, 9.5, true).length * TYPE.leading + 8
         )
       );
       const header = () => {
@@ -2080,7 +2081,7 @@
               this.page,
               line,
               xs[i] + 4,
-              this.y + 4 + j * 11.4,
+              this.y + 4 + j * TYPE.leading,
               { size: 9.5, bold: true, color: "#ffffff" }
             )
           )
@@ -2213,7 +2214,7 @@
       const valueWidth = 266.2 - report.width(label2, TYPE.body, true) - 5;
       const height = Math.max(
         14.5,
-        report.wrap(value, valueWidth, valueSize, boldValue).length * Math.max(TYPE.leading, valueSize * 1.2) + 3
+        report.wrap(value, valueWidth, valueSize, boldValue).length * Math.max(TYPE.leading, singleLeading(valueSize)) + 3
       );
       report.rect(page, textX - 1, headerY - 2, 271.2, height, {
         fill: "#d9d9d9"
@@ -2294,10 +2295,6 @@
       x += widths[i];
     });
     flow.y += max;
-    flow.paragraph("Materie e Tecniche:", state2.general.materials, {
-      showEmpty: true,
-      keepTogether: false
-    });
     const frame = { x: 428.8, top: 28.8, width: 334.4, height: 523.2 };
     report.rect(page, frame.x, frame.top, frame.width, frame.height, {
       fill: "#f8faf9",
@@ -2345,9 +2342,13 @@
         { size: markerSize }
       )
     );
+    return flow;
   }
   function historyAndCondition(flow, state2) {
-    flow.section(HISTORY_TITLE, 18);
+    const firstRestoration = state2.history.restorations.find((row) => [row.date, row.action].some(hasText));
+    const firstHistory = firstRestoration || state2.history.maintenance.find((row) => [row.date, row.action].some(hasText));
+    const firstHistoryHeight = firstHistory ? 18 + (hasText(firstHistory.date) ? flow.paragraphHeight("Data:", firstHistory.date) : 0) + (hasText(firstHistory.action) ? TYPE.leading + flow.paragraphHeight("", firstHistory.action) : 0) + TYPE.leading : 18;
+    flow.section(HISTORY_TITLE, Math.min(firstHistoryHeight, flow.freshHeight() - 32));
     for (const [key, title] of [
       ["restorations", "Interventi di RESTAURO precedenti"],
       ["maintenance", "Interventi di MANUTENZIONE precedenti"]
@@ -2372,12 +2373,15 @@
         flow.y += TYPE.leading;
       }
     }
-    flow.section(CONDITION_TITLE, 18);
-    for (const row of state2.conditions.filter(
+    const conditionRows = state2.conditions.filter(
       (r) => [r.subject, r.exposure, r.assessment].some(hasText) || r.methods.length
-    )) {
-      const methodHeight = Math.max(22, flow.report.choiceLines(METHODS, flow.width - 124).length * 16 + 6);
-      const height = flow.paragraphHeight("Data del rilievo:", displayDate(row.date)) + flow.paragraphHeight("Soggetto:", row.subject) + flow.paragraphHeight("Esposizione:", row.exposure) + flow.paragraphHeight("Valutazione Sintetica:", row.assessment) + methodHeight;
+    );
+    const methodHeight = TYPE.leading + 6 + (flow.report.choiceLines(METHODS, flow.width - 124).length - 1) * 16;
+    const conditionHeight = (row) => flow.paragraphHeight("Data del rilievo:", displayDate(row.date)) + flow.paragraphHeight("Soggetto:", row.subject) + flow.paragraphHeight("Esposizione:", row.exposure) + flow.paragraphHeight("Valutazione Sintetica:", row.assessment) + methodHeight;
+    flow.section(CONDITION_TITLE, conditionRows.length ? Math.min(conditionHeight(conditionRows[0]), flow.freshHeight() - 32) : 0);
+    for (const [index, row] of conditionRows.entries()) {
+      if (index) flow.y += TYPE.leading * 2;
+      const height = conditionHeight(row);
       flow.ensure(Math.min(height, flow.freshHeight()));
       flow.paragraph("Data del rilievo:", displayDate(row.date), { showEmpty: true });
       flow.paragraph("Soggetto:", row.subject, { showEmpty: true });
@@ -2400,8 +2404,8 @@
       flow.paragraph("Valutazione Sintetica:", row.assessment, {
         showEmpty: true
       });
-      flow.y += 6;
     }
+    if (conditionRows.length) flow.y += 6;
   }
   function diagnostics(flow, state2) {
     const rows = state2.diagnosis.filter(diagnosisHasContent).map((r) => [
@@ -2599,7 +2603,7 @@
       const weights = [700, 2700, 2700, 3860, 3100, 1900];
       const total = weights.reduce((sum, width) => sum + width, 0);
       const widths = weights.map((width) => width / total * flow.width - 8);
-      const tableHeight = Math.max(20, ...headers.map((text, i) => report.wrap(text, widths[i], 9.5, true).length * 11.4 + 8)) + Math.max(...values.map((text, i) => report.wrap(text, widths[i]).length)) * TYPE.leading + 20;
+      const tableHeight = Math.max(20, ...headers.map((text, i) => report.wrap(text, widths[i], 9.5, true).length * TYPE.leading + 8)) + Math.max(...values.map((text, i) => report.wrap(text, widths[i]).length)) * TYPE.leading + 20;
       const height = tableHeight + (dated ? flow.paragraphHeight("Sopralluogo:", displayDate(row.surveyDate)) : 0) + (hasText(action) ? TYPE.leading + flow.paragraphHeight("", action) : 0) + 12;
       const keepTogether = height <= flow.freshHeight();
       flow.ensure(keepTogether ? height : 18);
@@ -2790,8 +2794,13 @@
       )
     );
     const report = new PdfReport(pdf, api, fonts, images, state2, layout ? { sources } : null);
-    identification(report, state2, assets2);
-    const inspection = new Flow(report);
+    const inspection = identification(report, state2, assets2);
+    inspection.next();
+    inspection.paragraph("Materie e Tecniche:", state2.general.materials, {
+      showEmpty: true,
+      keepTogether: false
+    });
+    inspection.y += TYPE.leading * 2;
     historyAndCondition(inspection, state2);
     diagnostics(inspection, state2);
     priorities(inspection, state2);
@@ -2862,11 +2871,12 @@
       tabs
     })).join("");
     const imageHeight = content2.match(/<wp:extent[^>]*cy="(\d+)"/);
-    const spacing = imageHeight ? `w:line="${Math.ceil(Number(imageHeight[1]) / 635 + 40)}" w:lineRule="atLeast"` : line ? `w:line="${Math.round(line * 20)}" w:lineRule="${exactLine ? "exact" : "atLeast"}"` : 'w:line="228" w:lineRule="auto"';
+    const spacing = imageHeight ? `w:line="${Math.ceil(Number(imageHeight[1]) / 635 + 40)}" w:lineRule="atLeast"` : line ? `w:line="${Math.round(line * 20)}" w:lineRule="${exactLine ? "exact" : "atLeast"}"` : 'w:line="240" w:lineRule="auto"';
     const stops = tabs.length ? `<w:tabs>${tabs.map((tab) => `<w:tab w:val="${tab.align}" w:pos="${tab.position}"/>`).join("")}</w:tabs>` : "";
     return `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}${keep ? "<w:keepNext/>" : ""}${keepLines ? "<w:keepLines/>" : ""}${indent || hanging ? `<w:ind w:left="${indent}"${hanging ? ` w:hanging="${hanging}"` : ""}/>` : ""}${stops}<w:widowControl/><w:spacing w:before="${before}" w:after="${after}" ${spacing}/><w:jc w:val="${align}"/>${separator ? '<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="0" w:color="FFFFFF"/></w:pBdr>' : ""}${shade ? `<w:shd w:fill="${shade}"/>` : ""}${bullet >= 0 ? `<w:numPr><w:ilvl w:val="${bullet}"/><w:numId w:val="1"/></w:numPr>` : ""}</w:pPr>${content2}</w:p>`;
   }
   var blank = () => para("", { after: 0 });
+  var doubleParagraph = () => blank() + blank();
   var pageBreak = () => '<w:p><w:pPr><w:pageBreakBefore/><w:keepNext/><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr></w:p>';
   function label(title, value, { always = false, boldValue = false, valueSize = 19, ...options } = {}) {
     return always || filled(value) ? para(run(title, { bold: true }) + run(" " + (value ?? ""), { bold: boldValue, size: valueSize }), options) : "";
@@ -3052,9 +3062,9 @@
     for (const [title, value, key] of [["Oggetto:", g.object, "object"], ["Cronologia:", g.chronology], ["Autore:", g.author], ["Quota s.l.m.:", measureText(g.altitude)], ["Distanza Santuario:", measureText(g.distance)], ["Complesso:", g.complex], ["Ente Proprietario:", g.owner]]) left += label(title, value, { always: true, boldValue: isGeneralBold(state2, key) });
     left += band("2. SOGGETTO E DATI TECNICO-DIMENSIONALI") + label("Soggetto:", "", { always: true, keep: true }) + para(run(g.subject));
     left += blank() + label("Dimensioni:", `H: ${measureText(g.height)}		L: ${measureText(g.width)}		P: ${measureText(g.depth)}`, { always: true });
-    left += blank() + label("Materie e Tecniche:", "", { always: true, keep: true }) + para(run(g.materials));
     let body = firstPageMap(map) + left;
-    body += pageBreak() + band("3. STORICO MANUTENTIVO");
+    body += pageBreak() + label("Materie e Tecniche:", "", { always: true, keep: true }) + para(run(g.materials));
+    body += doubleParagraph() + band("3. STORICO MANUTENTIVO");
     for (const [key, title] of [["restorations", "Interventi di RESTAURO precedenti"], ["maintenance", "Interventi di MANUTENZIONE precedenti"]]) {
       const rows = state2.history[key].filter((row) => any(row, ["date", "action"]));
       if (rows.length) body += para(run(title, { bold: true }), { keep: true });
@@ -3064,10 +3074,13 @@
       }
     }
     body += band("4. STATO CONSERVATIVO ATTUALE");
-    for (const row of state2.conditions.filter((row2) => any(row2, ["subject", "exposure", "assessment"]) || row2.methods.length)) {
+    const conditionRows = state2.conditions.filter((row) => any(row, ["subject", "exposure", "assessment"]) || row.methods.length);
+    for (const [index, row] of conditionRows.entries()) {
+      if (index) body += doubleParagraph();
       const content2 = label("Data del rilievo:", displayDate(row.date), { always: true, keep: true, keepLines: true }) + label("Soggetto:", row.subject, { always: true, keep: true, keepLines: true }) + label("Esposizione:", row.exposure, { always: true, keep: true, keepLines: true }) + para(run("Metodologia Ispezione: ", { bold: true }) + choices(METHODS, row.methods), { keep: true, keepLines: true }) + label("Valutazione Sintetica:", row.assessment, { always: true, keepLines: true });
-      body += table([[content2]], [WIDTH], { border: false, padding: 0 }) + blank();
+      body += table([[content2]], [WIDTH], { border: false, padding: 0 });
     }
+    if (conditionRows.length) body += blank();
     body += band("5. DIAGNOSTICA DEL DEGRADO E PRIORIT\xC0 DI INTERVENTO");
     body += dataTable(["ID", "Macro-Area", "Elemento", "Patologia Riscontrata", "Cause Principali", "Livello di Rischio", "Data del rilievo", "Risolto in data"], state2.diagnosis.filter(diagnosisHasContent).map((row) => [row.reference, row.area, row.element, row.pathology, row.causes, row.risk, displayDate(row.detectedDate), displayDate(row.resolvedDate)]), [700, 1700, 1700, 3100, 2700, 1500, 1500, 1500]);
     function timing(risk, window2, title) {
@@ -3154,7 +3167,7 @@
     const relXml = (entries) => XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + entries.join("") + "</Relationships>";
     zip.file("word/document.xml", XML + `<w:document ${NS}><w:body>${body}</w:body></w:document>`);
     const footerStyle = '<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="15"/><w:szCs w:val="15"/></w:rPr></w:style>';
-    zip.file("word/styles.xml", XML + `<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="19"/><w:color w:val="1E3232"/><w:lang w:val="it-IT"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="90" w:line="228" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="26"/><w:color w:val="005B60"/></w:rPr></w:style>${footerStyle}</w:styles>`);
+    zip.file("word/styles.xml", XML + `<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="19"/><w:color w:val="1E3232"/><w:lang w:val="it-IT"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="90" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="26"/><w:color w:val="005B60"/></w:rPr></w:style>${footerStyle}</w:styles>`);
     zip.file("word/numbering.xml", XML + `<w:numbering ${NS}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="multilevel"/>${[0, 1].map((level) => `<w:lvl w:ilvl="${level}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="${level ? "\u25CB" : "\u2022"}"/><w:lvlJc w:val="left"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="${(level + 1) * 500}"/></w:tabs><w:ind w:left="${(level + 1) * 500}" w:hanging="240"/></w:pPr></w:lvl>`).join("")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`);
     zip.file("word/settings.xml", XML + `<w:settings ${NS}><w:updateFields w:val="true"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`);
     zip.file("word/footerDefault.xml", XML + `<w:ftr ${NS}>${footer}</w:ftr>`);
@@ -3921,14 +3934,15 @@
     fixed = false,
     value,
     unit = false,
-    labelVisible = true
+    labelVisible = true,
+    rows = 3
   } = {}) {
     const val = value ?? get(path);
     const bold = path.startsWith("general.") && isGeneralBold(state, path.split(".")[1]);
     fixed = fixed || fieldIsLocked(path);
     const read = fixed ? ' readonly aria-readonly="true"' : "";
     const common = `data-path="${escape2(path)}"${bold ? ' class="field-value-bold"' : ""}${read}${unit ? ' data-measure="true" inputmode="decimal"' : ""}`;
-    const control = multiline ? `<textarea ${common} rows="3">${escape2(val)}</textarea>` : `<input type="${type}" ${common} value="${escape2(val)}"${unit ? ' placeholder="m"' : ""}>`;
+    const control = multiline ? `<textarea ${common} rows="${rows}">${escape2(val)}</textarea>` : `<input type="${type}" ${common} value="${escape2(val)}"${unit ? ' placeholder="m"' : ""}>`;
     return `<label class="field${wide ? " wide" : ""}${labelVisible ? "" : " field-label-hidden"}"><span>${escape2(label2)}${fixed ? ' <span aria-label="non modificabile">\u{1F512}</span>' : ""}${unit ? " <small>(m)</small>" : ""}</span>${control}</label>`;
   }
   function fixedField(label2, value, wide = true) {
@@ -3973,7 +3987,7 @@
     const rows = activeSubjects(state);
     return `<h3>Materie e tecniche</h3>${rows.length ? `<div class="table-wrap"><table class="materials-table"><thead><tr><th scope="col">Soggetto</th><th scope="col">Materie e tecniche</th></tr></thead><tbody>${rows.map((row) => {
       const i = state.subjects.indexOf(row);
-      return `<tr><td>${field2("Soggetto", `subjects.${i}.name`, { multiline: true, fixed: true, labelVisible: false })}</td><td>${field2("Materie e tecniche", `subjects.${i}.materials`, { multiline: true, labelVisible: false })}</td></tr>`;
+      return `<tr><td>${field2("Soggetto", `subjects.${i}.name`, { multiline: true, rows: 1, fixed: true, labelVisible: false })}</td><td>${field2("Materie e tecniche", `subjects.${i}.materials`, { multiline: true, rows: 1, labelVisible: false })}</td></tr>`;
     }).join("")}</tbody></table></div>` : '<p class="empty">Inserisci i soggetti per compilare materie e tecniche.</p>'}${state.materialsNotes ? field2("Ulteriori materie e tecniche della scheda importata", "materialsNotes", { multiline: true }) : ""}`;
   }
   function historyCards(key, title) {
@@ -4032,7 +4046,7 @@
     const previous = state.immediate.records.map(
       (row, index) => `<article class="repeat-card immediate-card"><div class="card-top"><h3>Intervento preesistente \xB7 ${index + 1}</h3>${removeButton("remove-immediate", index)}</div>${diagnosticContextTable([{ ...row, date: state.immediate.executedDate }], "Eseguito in data", "date", () => field2("Macro-Area", `immediate.records.${index}.area`))}${field2("Azioni condotte in loco", `immediate.records.${index}.action`, { wide: true, multiline: true })}</article>`
     ).join("");
-    return band2("INTERVENTI ESEGUITI") + derived + previous + (!derived && !previous ? '<p class="empty">Compila Risolto in data nella diagnostica per generare un intervento eseguito.</p>' : "") + `<div class="wide-note">${field2("Note aggiuntive", "immediate.notes", { multiline: true })}</div>`;
+    return band2("INTERVENTI ESEGUITI") + derived + previous + (!derived && !previous ? '<p class="empty">Compila "Risolto in data" nella diagnostica per generare un intervento eseguito.</p>' : "") + `<div class="wide-note">${field2("Note aggiuntive", "immediate.notes", { multiline: true })}</div>`;
   }
   function diagnosticContextTable(rows, dateLabel, dateKey, areaControl = null) {
     if (!rows.length) return "";

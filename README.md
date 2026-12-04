@@ -1,6 +1,16 @@
-# Schede Restauro 3.6.28
+# Schede Restauro 3.6.29
 
 PWA per il Sacro Monte di Varese, utilizzabile offline su desktop e telefono. Esporta PDF, Word modificabile e JSON. Lo ZIP contiene il sito già compilato, pronto per GitHub Pages senza npm o un server applicativo.
+
+## Novità della revisione 3.6.29
+
+- Nell'app i box della tabella Materie e tecniche partono da 40 px, come i campi dei soggetti. Restano campi multilinea ridimensionabili: l'altezza iniziale non limita il testo salvato o esportato.
+- Il pulsante Aggiungi rilievo per questo soggetto ha 16 px di spazio sopra, come Aggiungi azione rispetto al blocco precedente.
+- Quando il registro degli interventi è vuoto, il messaggio è: Compila "Risolto in data" nella diagnostica per generare un intervento eseguito.
+- Nel Word e nel PDF Materie e Tecniche inizia nella seconda pagina, a tutta larghezza. Lo Storico manutentivo prosegue nello stesso flusso dopo due paragrafi di separazione, con cambio pagina solo quando lo spazio lo richiede.
+- L'interlinea automatica Word passa da multipla 0,95 a singola (240). Il PDF usa l'interlinea singola delle metriche del font Arial incluso. Le spaziature esatte dei titoli, delle immagini e del footer rimangono dedicate ai rispettivi elementi.
+- Le cinquine dello Stato conservativo restano unite e sono separate da due paragrafi, con uno spazio equivalente nel PDF. Nel solo PDF la distanza da Metodologia Ispezione a Valutazione Sintetica coincide con quella da Soggetto a Esposizione.
+- Conservati modello JSON, storico, mappa nella prima pagina Word, azioni con trattini, atlanti fotografici separati e footer. Il pacchetto contiene solo l'app, senza dati o fotografie di prova.
 
 ## Novità della revisione 3.6.28
 
@@ -92,7 +102,7 @@ Conservati i checkbox separati di Grotta e VI Cappella, le altre coordinate, il 
 
 ## Pubblicazione
 
-Estrai lo ZIP e carica tutti i file e le cartelle nella radice della repository, sostituendo quelli della versione precedente. `index.html`, `styles.css`, `app.bundle.js`, `sw.js` e `manifest.webmanifest` devono trovarsi accanto alle cartelle `assets`, `js`, `vendor` e `tools`. Non caricare lo ZIP senza estrarlo. Se presente nella vecchia versione, elimina anche `assets/home-landscape.png`, che non è più utilizzato. Attendi il completamento di GitHub Pages. La cache 3.6.28 sostituisce quella precedente senza cancellare la bozza; una scheda in compilazione non viene ricaricata forzatamente. Dalla 3.6.23 puoi applicare il nuovo codice con Opzioni, Cerca aggiornamenti.
+Estrai lo ZIP e carica tutti i file e le cartelle nella radice della repository, sostituendo quelli della versione precedente. `index.html`, `styles.css`, `app.bundle.js`, `sw.js` e `manifest.webmanifest` devono trovarsi accanto alle cartelle `assets`, `js`, `vendor` e `tools`. Non caricare lo ZIP senza estrarlo. Se presente nella vecchia versione, elimina anche `assets/home-landscape.png`, che non è più utilizzato. Attendi il completamento di GitHub Pages. La cache 3.6.29 sostituisce quella precedente senza cancellare la bozza; una scheda in compilazione non viene ricaricata forzatamente. Dalla 3.6.23 puoi applicare il nuovo codice con Opzioni, Cerca aggiornamenti.
 
 Per il primo passaggio dalla 3.6.22, che non contiene il nuovo pulsante, ricarica l'app con connessione, attendi il controllo iniziale e ricaricala di nuovo se mostra ancora la versione precedente. Dalla 3.6.23 in poi puoi usare Cerca aggiornamenti. La ricerca riguarda il percorso da cui hai aperto l'app, anche se la repository ha un nome diverso da SMV.
 
