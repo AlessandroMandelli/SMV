@@ -1,6 +1,12 @@
-# Schede Restauro 3.6.32
+# Schede Restauro 3.7
 
 PWA per il Sacro Monte di Varese, utilizzabile offline su desktop e telefono. Esporta PDF, Word modificabile e JSON. Lo ZIP contiene il sito già compilato, pronto per GitHub Pages senza npm o un server applicativo.
+
+## Novità della versione 3.7
+
+- Ripristinata nel Word la scritta Sopralluogo del… sotto il titolo di ogni pagina fotografica delle schede con più sopralluoghi, come nel PDF. Le fotografie sono raggruppate per data del sopralluogo all'interno di ciascuna fase, evitando di attribuire la stessa data a immagini di visite differenti.
+- Sotto ogni fotografia resta soltanto la didascalia: la data di inserimento non viene mostrata. Conservati i tre atlanti separati e fino a quattro foto per pagina.
+- Versione visualizzata nell'app e negli export: 3.7. Aggiornati bundle e cache per la distribuzione.
 
 ## Novità della revisione 3.6.32
 
