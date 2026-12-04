@@ -1,6 +1,16 @@
-# Schede Restauro 3.6.29
+# Schede Restauro 3.6.30
 
 PWA per il Sacro Monte di Varese, utilizzabile offline su desktop e telefono. Esporta PDF, Word modificabile e JSON. Lo ZIP contiene il sito già compilato, pronto per GitHub Pages senza npm o un server applicativo.
+
+## Novità della revisione 3.6.30
+
+- Il lucchetto sblocca anche Soggetto ed Esposizione nello Stato conservativo, la colonna Soggetto in Materie e tecniche e il Grado d'urgenza nelle azioni preventive. Le correzioni aggiornano i dati di origine e tutte le copie collegate, compreso lo storico, usando gli identificativi delle voci. I materiali e i rilievi restano associati al soggetto anche quando cambia nome o gruppo di superfici.
+- Caricando un JSON, la data proposta per il nuovo sopralluogo è quella di oggi, modificabile. Le date della scheda e dei sopralluoghi precedenti restano conservate.
+- Word e PDF omettono i campi vuoti e le relative etichette, compresi Valutazione sintetica e Metodologia senza selezioni. Nelle tabelle vengono omesse le colonne interamente vuote; le celle senza valore restano vuote quando la colonna serve per altre righe.
+- Nei due formati gli elenchi hanno uno spazio dopo il trattino. Date, numeri negativi e trattini interni alle parole sono conservati.
+- Nel PDF Dimensioni ha un'ulteriore riga di separazione e il testo di Materie e tecniche inizia sotto il titolo, al margine sinistro, come nel Word. La sezione resta nella seconda pagina.
+- Nei due formati un ulteriore paragrafo separa gli interventi di restauro da quelli di manutenzione precedenti. Nel PDF la voce Interventi autorizzati da ha la stessa distanza delle voci superiori nelle intestazioni del registro e della programmazione.
+- Conservati mappa nella prima pagina, interlinea singola, blocchi dello Stato conservativo uniti, atlanti fotografici separati e footer. Il pacchetto contiene solo l'app, senza schede o fotografie di prova.
 
 ## Novità della revisione 3.6.29
 

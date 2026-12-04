@@ -1,4 +1,4 @@
-/* Schede Restauro 3.6.29 — generato dai sorgenti modulari in js/. */
+/* Schede Restauro 3.6.30 — generato dai sorgenti modulari in js/. */
 (() => {
   // js/road.js
   var ROAD_SIZE = { width: 553, height: 949 };
@@ -726,16 +726,8 @@
     const current = new Set(state2.photos.map((photo) => photo.id));
     state2.photoArchive = state2.photoArchive.filter((photo) => referenced.has(photo.id) && !current.has(photo.id));
   }
-  function suggestedSurveyDate(state2) {
-    const visits = surveyEntries(state2);
-    const valid = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || "") && localDate(/* @__PURE__ */ new Date(value + "T12:00:00")) === value;
-    const visitDates = visits.map((visit) => visit.date).filter(valid);
-    const latestVisit = visitDates.sort().at(-1) || state2.general.date || localDate();
-    const executionDates = visits.flatMap((visit) => [
-      ...visit.data.diagnosis.map((row) => row.resolvedDate),
-      ...visit.data.immediate.records.filter((row) => row.area || row.action).map((row) => row.date || visit.data.immediate.executedDate)
-    ]).filter(valid);
-    return [latestVisit, ...executionDates].sort().at(-1);
+  function suggestedSurveyDate() {
+    return localDate();
   }
   function beginSurvey(state2, date = localDate(), notes = "") {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || localDate(/* @__PURE__ */ new Date(date + "T12:00:00")) !== date)
@@ -1587,8 +1579,11 @@
   }
 
   // js/config.js
-  var VERSION = "3.6.29";
+  var VERSION = "3.6.30";
   var PWA_URL = "https://alessandromandelli.github.io/SMV/";
+
+  // js/document-text.js
+  var documentText = (value) => String(value ?? "").normalize("NFC").replace(/\r\n?/g, "\n").replace(/^([ \t]*)-[ \t]+(?=\S)/gm, "$1- ").replace(/^([ \t]*)-[ \t]*(?=[^\d\s-])/gm, "$1- ");
 
   // js/pdf-layout.js
   var PAGE = Object.freeze({
@@ -1719,9 +1714,9 @@
       }
       flush();
     }
-    wrap(value, width, size = TYPE.body, bold = false) {
+    wrap(value, width, size = TYPE.body, bold = false, normalizeLists = true) {
       const result = [];
-      for (const paragraph of clean(value).split("\n")) {
+      for (const paragraph of clean(normalizeLists ? documentText(value) : value).split("\n")) {
         let line = "";
         for (const token of paragraph.match(/\S+\s*|\s+/g) || [""]) {
           if (this.width(line + token, size, bold) <= width) {
@@ -1819,6 +1814,7 @@
       return lines.length * 16;
     }
     label(page, label2, value, x, top, width, { bold = true, boldValue = false, size = TYPE.body, valueSize = size, minHeight = 12.5 } = {}) {
+      if (!hasText(value)) return 0;
       const valueX = x + this.width(label2, size, bold) + 5;
       const leading = Math.max(TYPE.leading, singleLeading(valueSize));
       const valueTop = top + (size - valueSize) * 0.905;
@@ -1845,6 +1841,7 @@
         ["ID Scheda:", this.state.general.id],
         ["Data:", hasText(this.state.general.date) ? displayDate(meta.date) : ""]
       ]) {
+        if (!hasText(value)) continue;
         const valueSize = label2 === "ID Scheda:" ? 12 : TYPE.body;
         const boldValue = label2 === "ID Scheda:" && isGeneralBold(this.state, "id");
         const valueWidth = 346.6 - this.width(label2, TYPE.body, true) - 5;
@@ -1874,7 +1871,6 @@
       );
       y += this.label(page, "Operatori:", COMMON.company, x, y, 620);
       y += this.label(page, "Restauratore capofila:", COMMON.operator, x, y, 620);
-      y += 12.5;
       y += this.label(
         page,
         "Interventi autorizzati da:",
@@ -1964,6 +1960,7 @@
       this.y += 32;
     }
     paragraphHeight(label2, value, { size = TYPE.body, labelSize = size, indent = 0, boldLabel = true, boldValue = false } = {}) {
+      if (!hasText(value)) return 0;
       const start = label2 ? this.report.width(label2, labelSize, boldLabel) + 5 : 0;
       return this.report.wrap(value, this.width - indent - start, size, boldValue).length * singleLeading(Math.max(size, labelSize)) + 6;
     }
@@ -1981,8 +1978,8 @@
       if (!showEmpty && !hasText(value)) return;
       const start = label2 ? this.report.width(label2, labelSize, boldLabel) + 5 : 0;
       const leading = singleLeading(Math.max(size, labelSize));
-      const pending = String(value ?? "").normalize("NFC").replace(/\r\n?/g, "\n").replace(/ {2,}/g, "	").split("\n");
-      const wrap = (text) => this.report.wrap(text, Math.max(30, this.width - indent - start), size, boldValue);
+      const pending = documentText(value).replace(/ {2,}/g, "	").split("\n");
+      const wrap = (text) => this.report.wrap(text, Math.max(30, this.width - indent - start), size, boldValue, false);
       const height = pending.flatMap(wrap).length * leading + after;
       if (keepTogether && height <= this.freshHeight()) this.ensure(height);
       let labelledPage = null;
@@ -2057,9 +2054,14 @@
     }
     table(headers, rows, proportions, { riskColumn = -1, rowFill = null } = {}) {
       if (!rows.length) return;
+      const columns = headers.map((_, i) => i).filter((i) => rows.some((row) => hasText(row[i])));
+      if (!columns.length) return;
+      headers = columns.map((i) => headers[i]);
+      rows = rows.map((row) => columns.map((i) => row[i]));
+      proportions = columns.map((i) => proportions[i]);
+      riskColumn = columns.indexOf(riskColumn);
       const resolutionColumn = headers.findIndex((title) => /^risolto in data$/i.test(title));
-      rows = rows.map((row) => row.map((value, i) => i === resolutionColumn && !hasText(value) ? "-" : value));
-      const isBold = (value, i) => i === resolutionColumn && value !== "-";
+      const isBold = (value, i) => i === resolutionColumn && hasText(value);
       const total = proportions.reduce((a, b) => a + b, 0);
       const widths = proportions.map((w) => w / total * this.width);
       this.report.beginTable(headers, widths);
@@ -2121,8 +2123,8 @@
               (line, j) => this.report.text(
                 this.page,
                 line,
-                i === resolutionColumn && row[i] === "-" ? xs[i] + (widths[i] - this.report.width(line)) / 2 : xs[i] + 4,
-                this.y + (i === resolutionColumn && row[i] === "-" ? (height - TYPE.body) / 2 : 4) + j * TYPE.leading,
+                xs[i] + 4,
+                this.y + 4 + j * TYPE.leading,
                 {
                   color: i === riskColumn ? riskColor(row[i]) : COLORS.ink,
                   bold: isBold(row[i], i)
@@ -2209,6 +2211,7 @@
       ["Data:", displayDate(state2.general.date)],
       ["Ora:", state2.general.time]
     ]) {
+      if (!hasText(value)) continue;
       const valueSize = label2 === "ID Scheda:" ? 12 : TYPE.body;
       const boldValue = label2 === "ID Scheda:" && isGeneralBold(state2, "id");
       const valueWidth = 266.2 - report.width(label2, TYPE.body, true) - 5;
@@ -2255,46 +2258,49 @@
       ["Autore:", state2.general.author]
     ];
     fields.forEach(
-      ([label2, value, key]) => flow.paragraph(label2, value, { showEmpty: true, boldValue: isGeneralBold(state2, key) })
+      ([label2, value, key]) => flow.paragraph(label2, value, { boldValue: isGeneralBold(state2, key) })
     );
-    const measureRow = (label2, value, x2, width) => report.label(flow.page, label2, value, x2, flow.y, width, {
+    const measureRow = (label2, value, x, width) => report.label(flow.page, label2, value, x, flow.y, width, {
       minHeight: 17.4
     });
-    flow.ensure(18);
-    measureRow("Quota s.l.m.:", measureText(state2.general.altitude), flow.x, 125);
-    measureRow(
-      "Distanza Santuario:",
-      measureText(state2.general.distance),
-      flow.x + 131,
-      flow.width - 131
-    );
-    flow.y += 17.4;
-    flow.paragraph("Complesso:", state2.general.complex, { showEmpty: true });
-    flow.paragraph("Ente Proprietario:", state2.general.owner, { showEmpty: true });
+    if ([state2.general.altitude, state2.general.distance].some(hasText)) {
+      flow.ensure(18);
+      measureRow("Quota s.l.m.:", measureText(state2.general.altitude), flow.x, 125);
+      measureRow("Distanza Santuario:", measureText(state2.general.distance), flow.x + 131, flow.width - 131);
+      flow.y += 17.4;
+    }
+    flow.paragraph("Complesso:", state2.general.complex);
+    flow.paragraph("Ente Proprietario:", state2.general.owner);
     flow.y = Math.max(flow.firstColumn ? top + 150.5 : flow.y + 8, flow.y + 12);
     flow.section("2. SOGGETTO E DATI TECNICO-DIMENSIONALI", 18);
     flow.paragraph("Soggetto:", state2.general.subject, {
-      showEmpty: true,
       keepTogether: false
     });
-    flow.ensure(18);
     const dimensions = [
-      ["Dimensioni: H:", state2.general.height],
-      ["L:", state2.general.width],
-      ["P:", state2.general.depth]
-    ];
-    const widths = [150, 90, flow.width - 240];
-    let x = flow.x, max = 17.4;
-    dimensions.forEach(([label2, value], i) => {
-      max = Math.max(
-        max,
-        report.label(flow.page, label2, measureText(value), x, flow.y, widths[i], {
-          minHeight: 17.4
-        })
-      );
-      x += widths[i];
-    });
-    flow.y += max;
+      ["H:", state2.general.height, 150],
+      ["L:", state2.general.width, 90],
+      ["P:", state2.general.depth, flow.width - 240]
+    ].filter(([, value]) => hasText(value));
+    if (dimensions.length) {
+      flow.y += TYPE.leading;
+      flow.ensure(18);
+      const total = dimensions.reduce((sum, [, , width]) => sum + width, 0);
+      let x = flow.x, max = 17.4;
+      dimensions.forEach(([label2, value, weight], i) => {
+        const width = weight / total * flow.width;
+        max = Math.max(max, report.label(
+          flow.page,
+          (i ? "" : "Dimensioni: ") + label2,
+          measureText(value),
+          x,
+          flow.y,
+          width,
+          { minHeight: 17.4 }
+        ));
+        x += width;
+      });
+      flow.y += max;
+    }
     const frame = { x: 428.8, top: 28.8, width: 334.4, height: 523.2 };
     report.rect(page, frame.x, frame.top, frame.width, frame.height, {
       fill: "#f8faf9",
@@ -2318,8 +2324,8 @@
     report.image(page, report.images.map, map.x, map.top, map.width, map.height);
     if (state2.assetId === "strada")
       for (let i = 1; i < ROAD_POINTS.length; i++) {
-        const point = ([x2, y]) => ({
-          x: map.x + x2 / ROAD_SIZE.width * map.width,
+        const point = ([x, y]) => ({
+          x: map.x + x / ROAD_SIZE.width * map.width,
           y: PAGE.height - map.top - y / ROAD_SIZE.height * map.height
         });
         page.drawLine({
@@ -2356,6 +2362,7 @@
       const rows = state2.history[key].filter(
         (r) => [r.date, r.action].some(hasText)
       );
+      if (key === "maintenance" && rows.length && firstRestoration) flow.y += TYPE.leading;
       for (const [index, row] of rows.entries()) {
         const titleHeight = index === 0 ? 18 : 0;
         const height = titleHeight + (hasText(row.date) ? flow.paragraphHeight("Data:", row.date) : 0) + (hasText(row.action) ? TYPE.leading + flow.paragraphHeight("", row.action) : 0) + TYPE.leading;
@@ -2374,19 +2381,19 @@
       }
     }
     const conditionRows = state2.conditions.filter(
-      (r) => [r.subject, r.exposure, r.assessment].some(hasText) || r.methods.length
+      (r) => [r.date, r.subject, r.exposure, r.assessment].some(hasText) || r.methods.length
     );
     const methodHeight = TYPE.leading + 6 + (flow.report.choiceLines(METHODS, flow.width - 124).length - 1) * 16;
-    const conditionHeight = (row) => flow.paragraphHeight("Data del rilievo:", displayDate(row.date)) + flow.paragraphHeight("Soggetto:", row.subject) + flow.paragraphHeight("Esposizione:", row.exposure) + flow.paragraphHeight("Valutazione Sintetica:", row.assessment) + methodHeight;
+    const conditionHeight = (row) => flow.paragraphHeight("Data del rilievo:", displayDate(row.date)) + flow.paragraphHeight("Soggetto:", row.subject) + flow.paragraphHeight("Esposizione:", row.exposure) + flow.paragraphHeight("Valutazione Sintetica:", row.assessment) + (row.methods.length ? methodHeight : 0);
     flow.section(CONDITION_TITLE, conditionRows.length ? Math.min(conditionHeight(conditionRows[0]), flow.freshHeight() - 32) : 0);
     for (const [index, row] of conditionRows.entries()) {
       if (index) flow.y += TYPE.leading * 2;
       const height = conditionHeight(row);
       flow.ensure(Math.min(height, flow.freshHeight()));
-      flow.paragraph("Data del rilievo:", displayDate(row.date), { showEmpty: true });
-      flow.paragraph("Soggetto:", row.subject, { showEmpty: true });
-      flow.paragraph("Esposizione:", row.exposure, { showEmpty: true });
-      {
+      flow.paragraph("Data del rilievo:", displayDate(row.date));
+      flow.paragraph("Soggetto:", row.subject);
+      flow.paragraph("Esposizione:", row.exposure);
+      if (row.methods.length) {
         flow.ensure(methodHeight);
         flow.report.text(flow.page, "Metodologia Ispezione:", flow.x, flow.y, {
           bold: true
@@ -2401,9 +2408,7 @@
         );
         flow.y += methodHeight;
       }
-      flow.paragraph("Valutazione Sintetica:", row.assessment, {
-        showEmpty: true
-      });
+      flow.paragraph("Valutazione Sintetica:", row.assessment);
     }
     if (conditionRows.length) flow.y += 6;
   }
@@ -2553,7 +2558,7 @@
         for (let offset = 0; offset < slots.length; offset += 4) {
           flow.next();
           flow.section(photoTitle(stage));
-          if (dated) r.text(flow.page, "Sopralluogo del " + displayDate(group.date), PAGE.margin, 57, { bold: true });
+          if (dated && hasText(group.date)) r.text(flow.page, "Sopralluogo del " + displayDate(group.date), PAGE.margin, 57, { bold: true });
           for (const [slot, item] of slots.slice(offset, offset + 4).entries()) {
             const { photo, lines, first } = item;
             const x = PAGE.margin + slot % 2 * (width + gap), y = top + Math.floor(slot / 2) * (height + gap);
@@ -2572,7 +2577,8 @@
               );
               textTop = y + imageHeight + 5;
             }
-            r.text(flow.page, (first ? "Inserita il " : "Didascalia (segue) \xB7 ") + displayDate(photo.insertedDate || photo.surveyDate), x, textTop);
+            const date = displayDate(photo.insertedDate || photo.surveyDate);
+            if (hasText(date)) r.text(flow.page, (first ? "Inserita il " : "Didascalia (segue) \xB7 ") + date, x, textTop);
             lines.forEach((line, i) => r.text(flow.page, line, x, textTop + (i + 1) * TYPE.leading));
           }
         }
@@ -2796,11 +2802,11 @@
     const report = new PdfReport(pdf, api, fonts, images, state2, layout ? { sources } : null);
     const inspection = identification(report, state2, assets2);
     inspection.next();
-    inspection.paragraph("Materie e Tecniche:", state2.general.materials, {
-      showEmpty: true,
-      keepTogether: false
-    });
-    inspection.y += TYPE.leading * 2;
+    if (hasText(state2.general.materials)) {
+      inspection.paragraph("Materie e Tecniche:", "", { showEmpty: true });
+      inspection.paragraph("", state2.general.materials, { keepTogether: false });
+      inspection.y += TYPE.leading * 2;
+    }
     historyAndCondition(inspection, state2);
     diagnostics(inspection, state2);
     priorities(inspection, state2);
@@ -2848,7 +2854,7 @@
   var riskColor2 = (risk) => ({ ALTO: "FF0000", MEDIO: "AA8000", BASSO: "138138" })[risk] || "1E3232";
   var PARAGRAPH = "<!--new-paragraph-->";
   function run(value, { bold = false, size = 19, color = "1E3232", font = "Arial", position } = {}) {
-    return String(value ?? "").normalize("NFC").replace(/\r\n?/g, "\n").split("\n").map((line) => {
+    return documentText(value).split("\n").map((line) => {
       const text = line.replace(/ {2,}/g, "	").split(/(\t)/).map((part) => part === "	" ? "<w:tab/>" : `<w:t xml:space="preserve">${esc(part)}</w:t>`).join("");
       return `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/><w:color w:val="${color}"/>${bold ? "<w:b/>" : ""}${position === void 0 ? "" : `<w:position w:val="${position}"/>`}</w:rPr>${text}</w:r>`;
     }).join(PARAGRAPH);
@@ -2925,15 +2931,19 @@
   }
   function dataTable(headers, rows, weights, { rowFill = "" } = {}) {
     if (!rows.length) return "";
+    const columns = headers.map((_, i) => i).filter((i) => rows.some((row) => filled(row[i])));
+    if (!columns.length) return "";
+    headers = columns.map((i) => headers[i]);
+    rows = rows.map((row) => columns.map((i) => row[i]));
+    weights = columns.map((i) => weights[i]);
     return table([
       headers.map((text) => para(run(text, { bold: true, color: "FFFFFF" }), { after: 0 })),
       ...rows.map((row) => row.map((text, index) => {
         const resolution = /^risolto in data$/i.test(headers[index]);
-        const empty = resolution && !filled(text);
-        return { content: para(run(empty ? "-" : text, {
-          bold: resolution && !empty,
+        return { content: para(run(text, {
+          bold: resolution && filled(text),
           color: /livello di rischio/i.test(headers[index]) ? riskColor2(text) : "1E3232"
-        }), { after: 0, align: empty ? "center" : "left" }), shade: rowFill, center: empty };
+        }), { after: 0 }), shade: rowFill };
       }))
     ], scaled(weights), { headers: true }) + blank();
   }
@@ -3047,26 +3057,30 @@
     const g = state2.general;
     function heading(title, date, first = false) {
       let metadata = para(run(title, { bold: true, size: 26, color: "005B60" }), { after: 210, style: "Title" });
-      metadata += label("ID Scheda:", g.id, { always: true, shade: "D9D9D9", after: 0, boldValue: isGeneralBold(state2, "id"), valueSize: 24 });
-      metadata += label("Data:", filled(g.date) ? displayDate(date) : "", { always: true, shade: "D9D9D9", after: first ? 0 : 180 });
+      metadata += label("ID Scheda:", g.id, { shade: "D9D9D9", after: 0, boldValue: isGeneralBold(state2, "id"), valueSize: 24 });
+      metadata += label("Data:", filled(g.date) ? displayDate(date) : "", { shade: "D9D9D9", after: first ? 0 : 180 });
       if (first) {
-        metadata += label("Ora:", g.time, { always: true, shade: "D9D9D9", after: 160 });
+        metadata += label("Ora:", g.time, { shade: "D9D9D9", after: 160 });
         metadata += para(run("Operatore: " + COMMON.operator, { bold: true }), { after: 90 });
         for (const text of [COMMON.company + " \u2013 " + COMMON.address, COMMON.email, "PEC \u2013 " + COMMON.pec]) metadata += para(run(text, { size: 16 }), { after: 20 });
       } else {
-        for (const [title2, value, key] of [["Oggetto:", g.object, "object"], ["Operatori:", COMMON.company], ["Restauratore capofila:", COMMON.operator], ["Interventi autorizzati da:", COMMON.authorization]]) metadata += label(title2, value, { always: true, boldValue: isGeneralBold(state2, key) });
+        for (const [title2, value, key] of [["Oggetto:", g.object, "object"], ["Operatori:", COMMON.company], ["Restauratore capofila:", COMMON.operator], ["Interventi autorizzati da:", COMMON.authorization]]) metadata += label(title2, value, { boldValue: isGeneralBold(state2, key) });
       }
       return table([[branding(), metadata]], [1600, first ? 5824 : WIDTH - 1600], { border: false, padding: 0, keepRows: false }) + blank();
     }
     let left = heading("SCHEDA DI ISPEZIONE PERIODICA", g.date, true) + band("1. IDENTIFICAZIONE DEL BENE");
-    for (const [title, value, key] of [["Oggetto:", g.object, "object"], ["Cronologia:", g.chronology], ["Autore:", g.author], ["Quota s.l.m.:", measureText(g.altitude)], ["Distanza Santuario:", measureText(g.distance)], ["Complesso:", g.complex], ["Ente Proprietario:", g.owner]]) left += label(title, value, { always: true, boldValue: isGeneralBold(state2, key) });
-    left += band("2. SOGGETTO E DATI TECNICO-DIMENSIONALI") + label("Soggetto:", "", { always: true, keep: true }) + para(run(g.subject));
-    left += blank() + label("Dimensioni:", `H: ${measureText(g.height)}		L: ${measureText(g.width)}		P: ${measureText(g.depth)}`, { always: true });
+    for (const [title, value, key] of [["Oggetto:", g.object, "object"], ["Cronologia:", g.chronology], ["Autore:", g.author], ["Quota s.l.m.:", measureText(g.altitude)], ["Distanza Santuario:", measureText(g.distance)], ["Complesso:", g.complex], ["Ente Proprietario:", g.owner]]) left += label(title, value, { boldValue: isGeneralBold(state2, key) });
+    left += band("2. SOGGETTO E DATI TECNICO-DIMENSIONALI");
+    if (filled(g.subject)) left += label("Soggetto:", "", { always: true, keep: true }) + para(run(g.subject));
+    const dimensions = [["H:", g.height], ["L:", g.width], ["P:", g.depth]].filter(([, value]) => filled(value)).map(([title, value]) => `${title} ${measureText(value)}`).join("		");
+    if (dimensions) left += blank() + label("Dimensioni:", dimensions);
     let body = firstPageMap(map) + left;
-    body += pageBreak() + label("Materie e Tecniche:", "", { always: true, keep: true }) + para(run(g.materials));
-    body += doubleParagraph() + band("3. STORICO MANUTENTIVO");
+    body += pageBreak();
+    if (filled(g.materials)) body += label("Materie e Tecniche:", "", { always: true, keep: true }) + para(run(g.materials)) + doubleParagraph();
+    body += band("3. STORICO MANUTENTIVO");
     for (const [key, title] of [["restorations", "Interventi di RESTAURO precedenti"], ["maintenance", "Interventi di MANUTENZIONE precedenti"]]) {
       const rows = state2.history[key].filter((row) => any(row, ["date", "action"]));
+      if (key === "maintenance" && rows.length && state2.history.restorations.some((row) => any(row, ["date", "action"]))) body += blank();
       if (rows.length) body += para(run(title, { bold: true }), { keep: true });
       for (const row of rows) {
         const action = filled(row.action) ? para(run("Azione:", { bold: true }), { keep: true }) + para(run(row.action), { align: "left", keepLines: true }) : "";
@@ -3074,10 +3088,20 @@
       }
     }
     body += band("4. STATO CONSERVATIVO ATTUALE");
-    const conditionRows = state2.conditions.filter((row) => any(row, ["subject", "exposure", "assessment"]) || row.methods.length);
+    const conditionRows = state2.conditions.filter((row) => any(row, ["date", "subject", "exposure", "assessment"]) || row.methods.length);
     for (const [index, row] of conditionRows.entries()) {
       if (index) body += doubleParagraph();
-      const content2 = label("Data del rilievo:", displayDate(row.date), { always: true, keep: true, keepLines: true }) + label("Soggetto:", row.subject, { always: true, keep: true, keepLines: true }) + label("Esposizione:", row.exposure, { always: true, keep: true, keepLines: true }) + para(run("Metodologia Ispezione: ", { bold: true }) + choices(METHODS, row.methods), { keep: true, keepLines: true }) + label("Valutazione Sintetica:", row.assessment, { always: true, keepLines: true });
+      const fields = [
+        ["Data del rilievo:", displayDate(row.date)],
+        ["Soggetto:", row.subject],
+        ["Esposizione:", row.exposure],
+        ["Metodologia Ispezione:", row.methods.length ? choices(METHODS, row.methods) : "", true],
+        ["Valutazione Sintetica:", row.assessment]
+      ].filter(([, value]) => filled(value));
+      const content2 = fields.map(([title, value, xml], index2) => para(
+        run(title + " ", { bold: true }) + (xml ? value : run(value)),
+        { keep: index2 < fields.length - 1, keepLines: true }
+      )).join("");
       body += table([[content2]], [WIDTH], { border: false, padding: 0 });
     }
     if (conditionRows.length) body += blank();
@@ -3085,7 +3109,7 @@
     body += dataTable(["ID", "Macro-Area", "Elemento", "Patologia Riscontrata", "Cause Principali", "Livello di Rischio", "Data del rilievo", "Risolto in data"], state2.diagnosis.filter(diagnosisHasContent).map((row) => [row.reference, row.area, row.element, row.pathology, row.causes, row.risk, displayDate(row.detectedDate), displayDate(row.resolvedDate)]), [700, 1700, 1700, 3100, 2700, 1500, 1500, 1500]);
     function timing(risk, window2, title) {
       if (!risk && !window2) return "";
-      return table([[para(run("Grado d'Urgenza: ", { bold: true }) + run(risk, { color: riskColor2(risk) })), label(title, "", { always: true, after: 50 }) + para(choices(windowsForRisk(risk), window2))]], [3300, WIDTH - 3300], { border: false, padding: 0 });
+      return table([[filled(risk) ? para(run("Grado d'Urgenza: ", { bold: true }) + run(risk, { color: riskColor2(risk) })) : "", filled(window2) ? label(title, "", { always: true, after: 50 }) + para(choices(windowsForRisk(risk), window2)) : ""]], [3300, WIDTH - 3300], { border: false, padding: 0 });
     }
     for (const row of state2.priorities.filter((row2) => any(row2, ["risk", "window", "anomalies"]))) {
       const reference = (_a = state2.diagnosis.find((source) => source.id === row.diagnosisId)) == null ? void 0 : _a.reference;
@@ -3106,8 +3130,9 @@
           const extension = photo.data.startsWith("data:image/png") ? "png" : "jpg";
           const id = addImage(photo.data.split(",")[1], extension, true);
           const scale = Math.min(345 / photo.width, 185 / photo.height);
-          const dates = run("Inserita il ", { bold: true }) + run(displayDate(photo.insertedDate || photo.surveyDate)) + (visits.length > 1 ? run("	Sopralluogo del ", { bold: true }) + run(displayDate(photo.surveyDate)) : "");
-          cells.push(para(image(id, photo.width * scale, photo.height * scale, "Fotografia del bene"), { align: "center", after: 40 }) + para(dates, { after: 40 }) + (filled(photo.caption) ? para(run(photo.caption), { after: 80 }) : ""));
+          const inserted = displayDate(photo.insertedDate || photo.surveyDate), surveyed = displayDate(photo.surveyDate);
+          const dates = (filled(inserted) ? run("Inserita il ", { bold: true }) + run(inserted) : "") + (visits.length > 1 && filled(surveyed) ? run("	Sopralluogo del ", { bold: true }) + run(surveyed) : "");
+          cells.push(para(image(id, photo.width * scale, photo.height * scale, "Fotografia del bene"), { align: "center", after: 40 }) + (dates ? para(dates, { after: 40 }) : "") + (filled(photo.caption) ? para(run(photo.caption), { after: 80 }) : ""));
         }
         while (cells.length % 2) cells.push(blank());
         for (let index = 0; index < cells.length; index += 2) rows.push(cells.slice(index, index + 2));
@@ -3467,8 +3492,39 @@
     const keys = path.split(".");
     if (keys.some((key) => ["__proto__", "prototype", "constructor"].includes(key)))
       throw Error("Campo non valido.");
-    if (inheritedRiskSource(state2, path)) return;
+    const riskSource = inheritedRiskSource(state2, path);
+    if (riskSource) {
+      if (!correction) return false;
+      return editField(state2, `diagnosis.${state2.diagnosis.indexOf(riskSource)}.risk`, value, { correction });
+    }
+    if (/^conditions\.\d+\.(subject|exposure)$/.test(path)) {
+      if (!correction) return false;
+      const condition = state2.conditions[Number(keys[1])];
+      if (!condition) throw Error("Campo non valido.");
+      const exposure = keys[2] === "exposure";
+      const group = exposure ? SURFACES.find((item) => item.exposure === value) : null;
+      if (exposure && !group) throw Error("Esposizione non valida.");
+      let subject = state2.subjects.find((row) => row.id === condition.subjectId);
+      if (!subject) {
+        subject = { ...subjectRecord(/estern/i.test(condition.exposure) ? "external" : "internal"), name: condition.subject };
+        for (const data of dataVersions(state2)) {
+          const row = data.conditions.find((item) => item.id === condition.id);
+          if (!row) continue;
+          data.subjects.push({ ...subject });
+          row.subjectId = subject.id;
+        }
+        subject = state2.subjects.find((row) => row.id === subject.id);
+      }
+      return editField(
+        state2,
+        `subjects.${state2.subjects.indexOf(subject)}.${exposure ? "surface" : "name"}`,
+        exposure ? group.key : value,
+        { correction }
+      );
+    }
     const property = keys.at(-1);
+    if (keys[0] === "subjects" && property === "surface" && !SURFACES.some((group) => group.key === value))
+      throw Error("Superficie non valida.");
     const diagnosis = keys[0] === "diagnosis" && keys.length === 3;
     for (const target of fieldTargets(state2, keys, correction)) {
       const { row, current } = target;
@@ -3853,7 +3909,7 @@
     return !!state && unlockedPages.has(SECTION_DEFINITIONS[state.section].key);
   }
   function fieldIsLocked(path) {
-    return !!inheritedRiskSource(state, path) || !pageUnlocked() && lockedPath(state, path);
+    return !pageUnlocked() && (!!inheritedRiskSource(state, path) || /^conditions\.\d+\.(subject|exposure)$/.test(path) || lockedPath(state, path));
   }
   function removalIsLocked(data) {
     return !pageUnlocked() && lockedRemoval(state, data);
@@ -3945,9 +4001,6 @@
     const control = multiline ? `<textarea ${common} rows="${rows}">${escape2(val)}</textarea>` : `<input type="${type}" ${common} value="${escape2(val)}"${unit ? ' placeholder="m"' : ""}>`;
     return `<label class="field${wide ? " wide" : ""}${labelVisible ? "" : " field-label-hidden"}"><span>${escape2(label2)}${fixed ? ' <span aria-label="non modificabile">\u{1F512}</span>' : ""}${unit ? " <small>(m)</small>" : ""}</span>${control}</label>`;
   }
-  function fixedField(label2, value, wide = true) {
-    return field2(label2, "", { fixed: true, value, wide });
-  }
   function band2(title) {
     return `<h2 class="section-heading">${escape2(title)}</h2>`;
   }
@@ -3960,7 +4013,7 @@
   function riskField(label2, path, { labelVisible = true } = {}) {
     const value = get(path);
     const source = inheritedRiskSource(state, path);
-    const title = source ? ` title="Ereditato dal livello di rischio di ${escape2(source.reference)}"` : "";
+    const title = source ? ` title="${pageUnlocked() ? "La correzione aggiorna il livello di rischio e le voci collegate di" : "Ereditato dal livello di rischio di"} ${escape2(source.reference)}"` : "";
     return `<label class="field${labelVisible ? "" : " field-label-hidden"}"><span>${escape2(label2)}</span><select ${fieldIsLocked(path) ? 'disabled aria-readonly="true"' : ""}${title} data-path="${path}" class="risk-${String(value).toLowerCase().replace("basso", "low").replace("medio", "medium").replace("alto", "high")}"><option value="">\u2014</option>${RISKS.map((r) => `<option${r === value ? " selected" : ""}>${r}</option>`).join("")}</select></label>`;
   }
   function choices2(label2, path, values, multiple = false) {
@@ -3987,7 +4040,7 @@
     const rows = activeSubjects(state);
     return `<h3>Materie e tecniche</h3>${rows.length ? `<div class="table-wrap"><table class="materials-table"><thead><tr><th scope="col">Soggetto</th><th scope="col">Materie e tecniche</th></tr></thead><tbody>${rows.map((row) => {
       const i = state.subjects.indexOf(row);
-      return `<tr><td>${field2("Soggetto", `subjects.${i}.name`, { multiline: true, rows: 1, fixed: true, labelVisible: false })}</td><td>${field2("Materie e tecniche", `subjects.${i}.materials`, { multiline: true, rows: 1, labelVisible: false })}</td></tr>`;
+      return `<tr><td>${field2("Soggetto", `subjects.${i}.name`, { multiline: true, rows: 1, fixed: !pageUnlocked(), labelVisible: false })}</td><td>${field2("Materie e tecniche", `subjects.${i}.materials`, { multiline: true, rows: 1, labelVisible: false })}</td></tr>`;
     }).join("")}</tbody></table></div>` : '<p class="empty">Inserisci i soggetti per compilare materie e tecniche.</p>'}${state.materialsNotes ? field2("Ulteriori materie e tecniche della scheda importata", "materialsNotes", { multiline: true }) : ""}`;
   }
   function historyCards(key, title) {
@@ -3996,8 +4049,15 @@
   function historySection() {
     return `${band2("3. STORICO MANUTENTIVO")}${historyCards("restorations", "Interventi di RESTAURO precedenti")}${historyCards("maintenance", "Interventi di MANUTENZIONE precedenti")}`;
   }
+  function exposureField(index) {
+    const path = `conditions.${index}.exposure`, value = get(path);
+    if (!pageUnlocked()) return field2("Esposizione", path, { fixed: true, wide: true });
+    const options = SURFACES.map((group) => group.exposure);
+    if (value && !options.includes(value)) options.unshift(value);
+    return `<label class="field wide"><span>Esposizione</span><select data-path="${path}">${!value ? '<option value="" disabled selected>\u2014</option>' : ""}${options.map((option) => `<option${option === value ? " selected" : ""}${!SURFACES.some((group) => group.exposure === option) ? " disabled" : ""}>${escape2(option)}</option>`).join("")}</select></label>`;
+  }
   function conditionsSection() {
-    return `${band2("4. STATO CONSERVATIVO ATTUALE")}${state.conditions.map((r, i) => `<article class="repeat-card condition-card"><div class="card-top"><h3>${escape2(r.subject || "Stato conservativo")} \xB7 ${i + 1}</h3>${state.conditions.filter((row) => row.subjectId === r.subjectId).length > 1 ? removeButton("remove-condition", i) : ""}</div>${field2("Data del rilievo", `conditions.${i}.date`, { type: "date" })}${fixedField("Soggetto", r.subject)}${fixedField("Esposizione", r.exposure)}${choices2("Metodologia Ispezione", `conditions.${i}.methods`, METHODS, true)}${field2("Valutazione sintetica", `conditions.${i}.assessment`, { multiline: true })}${r.subjectId ? `<div class="repeat-actions">${addButton("Aggiungi rilievo per questo soggetto", "add-condition", `data-subject="${escape2(r.subjectId)}"`)}</div>` : ""}</article>`).join("")}${!state.conditions.length ? '<p class="empty">Inserisci prima i soggetti nella sezione di identificazione del bene.</p>' : ""}`;
+    return `${band2("4. STATO CONSERVATIVO ATTUALE")}${state.conditions.map((r, i) => `<article class="repeat-card condition-card" data-condition-index="${i}"><div class="card-top"><h3>${escape2(r.subject || "Stato conservativo")} \xB7 ${i + 1}</h3>${state.conditions.filter((row) => row.subjectId === r.subjectId).length > 1 ? removeButton("remove-condition", i) : ""}</div>${field2("Data del rilievo", `conditions.${i}.date`, { type: "date" })}${field2("Soggetto", `conditions.${i}.subject`, { fixed: !pageUnlocked(), wide: true })}${exposureField(i)}${choices2("Metodologia Ispezione", `conditions.${i}.methods`, METHODS, true)}${field2("Valutazione sintetica", `conditions.${i}.assessment`, { multiline: true })}${r.subjectId ? `<div class="repeat-actions">${addButton("Aggiungi rilievo per questo soggetto", "add-condition", `data-subject="${escape2(r.subjectId)}"`)}</div>` : ""}</article>`).join("")}${!state.conditions.length ? '<p class="empty">Inserisci prima i soggetti nella sezione di identificazione del bene.</p>' : ""}`;
   }
   var diagnosisHeaders = [
     "ID",
@@ -4148,6 +4208,16 @@
     window.scrollTo(0, 0);
     $("sectionContent").focus({ preventScroll: true });
   }
+  function syncSubjectControls() {
+    for (const control of $("sectionContent").querySelectorAll("[data-path]")) {
+      if (control !== document.activeElement && /^(subjects\.\d+\.name|conditions\.\d+\.(subject|exposure))$/.test(control.dataset.path))
+        control.value = get(control.dataset.path);
+    }
+    for (const card2 of $("sectionContent").querySelectorAll("[data-condition-index]")) {
+      const i = Number(card2.dataset.conditionIndex);
+      card2.querySelector("h3").textContent = `${state.conditions[i].subject || "Stato conservativo"} \xB7 ${i + 1}`;
+    }
+  }
   $("sectionContent").addEventListener("input", (event) => {
     const el = event.target;
     if (!el.matches("[data-path]") || el.readOnly || ["radio", "checkbox"].includes(el.type))
@@ -4158,8 +4228,9 @@
     changed();
     if (/^subjects\.\d+\.name$/.test(el.dataset.path)) {
       const editor = $("materialsEditor");
-      if (editor) editor.innerHTML = materialsEditor();
+      if (editor && !editor.contains(el)) editor.innerHTML = materialsEditor();
     }
+    if (/^(subjects\.|conditions\.\d+\.(subject|exposure)$)/.test(el.dataset.path)) syncSubjectControls();
     if (linksChanged) refreshPriorities();
   });
   $("sectionContent").addEventListener("change", (event) => {
@@ -4189,6 +4260,7 @@
       el.className = "risk-" + ({ BASSO: "low", MEDIO: "medium", ALTO: "high" }[el.value] || "");
     }
     changed();
+    if (/^conditions\.\d+\.(subject|exposure)$/.test(el.dataset.path)) syncSubjectControls();
     if (el.dataset.path.endsWith(".stage")) {
       render();
     } else if (el.dataset.path.endsWith(".risk")) {
@@ -4518,7 +4590,7 @@
   };
   function openSurveyDialog() {
     const source = pendingImport || state;
-    $("surveyDate").value = suggestedSurveyDate(source);
+    $("surveyDate").value = suggestedSurveyDate();
     $("surveyDate").min = source.survey.date;
     $("surveyError").hidden = true;
     $("surveyDialog").showModal();
