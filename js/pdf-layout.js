@@ -8,9 +8,11 @@ export const PAGE = Object.freeze({
   bottom: 550,
 });
 export const BODY_WIDTH = PAGE.width - PAGE.margin * 2;
+/** Interlinea singola Arial: metriche hhea 2355/2048, arrotondate al twip. */
+export const singleLeading = size => Math.ceil(size * 2355 / 2048 * 20) / 20;
 export const TYPE = Object.freeze({
   body: 9.5,
-  leading: 11.4,
+  leading: singleLeading(9.5),
   section: 10,
   title: 13,
 });
@@ -257,7 +259,7 @@ export class PdfReport {
     { bold = true, boldValue = false, size = TYPE.body, valueSize = size, minHeight = 12.5 } = {},
   ) {
     const valueX = x + this.width(label, size, bold) + 5;
-    const leading = Math.max(TYPE.leading, valueSize * 1.2);
+    const leading = Math.max(TYPE.leading, singleLeading(valueSize));
     const valueTop = top + (size - valueSize) * 0.905;
     const lines = this.wrap(value, Math.max(25, width - (valueX - x)), valueSize, boldValue);
     this.text(page, label, x, top, { bold, size });
@@ -289,7 +291,7 @@ export class PdfReport {
       const valueWidth = 346.6 - this.width(label, TYPE.body, true) - 5;
       const height = Math.max(
         14.5,
-        this.wrap(value, valueWidth, valueSize, boldValue).length * Math.max(TYPE.leading, valueSize * 1.2) + 3,
+        this.wrap(value, valueWidth, valueSize, boldValue).length * Math.max(TYPE.leading, singleLeading(valueSize)) + 3,
       );
       this.rect(page, x - 1, y - 2, 356.6, height, {
         fill: "#d9d9d9",
@@ -417,7 +419,7 @@ export class Flow {
       : 0;
     return (
       this.report.wrap(value, this.width - indent - start, size, boldValue).length *
-        (Math.max(size, labelSize) * 1.2) +
+        singleLeading(Math.max(size, labelSize)) +
       6
     );
   }
@@ -440,7 +442,7 @@ export class Flow {
     const start = label
       ? this.report.width(label, labelSize, boldLabel) + 5
       : 0;
-    const leading = Math.max(size, labelSize) * 1.2;
+    const leading = singleLeading(Math.max(size, labelSize));
     const pending = String(value ?? "").normalize("NFC").replace(/\r\n?/g, "\n")
       .replace(/ {2,}/g, "\t").split("\n");
     const wrap = text => this.report.wrap(text, Math.max(30, this.width - indent - start), size, boldValue);
@@ -530,7 +532,7 @@ export class Flow {
       20,
       ...headers.map(
         (h, i) =>
-          this.report.wrap(h, widths[i] - 8, 9.5, true).length * 11.4 + 8,
+          this.report.wrap(h, widths[i] - 8, 9.5, true).length * TYPE.leading + 8,
       ),
     );
     const header = () => {
@@ -545,7 +547,7 @@ export class Flow {
               this.page,
               line,
               xs[i] + 4,
-              this.y + 4 + j * 11.4,
+              this.y + 4 + j * TYPE.leading,
               { size: 9.5, bold: true, color: "#ffffff" },
             ),
           ),

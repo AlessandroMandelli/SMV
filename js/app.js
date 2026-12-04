@@ -170,6 +170,7 @@ function field(
     value,
     unit = false,
     labelVisible = true,
+    rows = 3,
   } = {},
 ) {
   const val = value ?? get(path);
@@ -178,7 +179,7 @@ function field(
   const read = fixed ? ' readonly aria-readonly="true"' : "";
   const common = `data-path="${escape(path)}"${bold ? ' class="field-value-bold"' : ""}${read}${unit ? ' data-measure="true" inputmode="decimal"' : ""}`;
   const control = multiline
-    ? `<textarea ${common} rows="3">${escape(val)}</textarea>`
+    ? `<textarea ${common} rows="${rows}">${escape(val)}</textarea>`
     : `<input type="${type}" ${common} value="${escape(val)}"${unit ? ' placeholder="m"' : ""}>`;
   return `<label class="field${wide ? " wide" : ""}${labelVisible ? "" : " field-label-hidden"}"><span>${escape(label)}${fixed ? ' <span aria-label="non modificabile">🔒</span>' : ""}${unit ? " <small>(m)</small>" : ""}</span>${control}</label>`;
 }
@@ -226,7 +227,7 @@ function materialsEditor() {
   const rows = activeSubjects(state);
   return `<h3>Materie e tecniche</h3>${rows.length ? `<div class="table-wrap"><table class="materials-table"><thead><tr><th scope="col">Soggetto</th><th scope="col">Materie e tecniche</th></tr></thead><tbody>${rows.map(row => {
     const i = state.subjects.indexOf(row);
-    return `<tr><td>${field("Soggetto", `subjects.${i}.name`, { multiline: true, fixed: true, labelVisible: false })}</td><td>${field("Materie e tecniche", `subjects.${i}.materials`, { multiline: true, labelVisible: false })}</td></tr>`;
+    return `<tr><td>${field("Soggetto", `subjects.${i}.name`, { multiline: true, rows: 1, fixed: true, labelVisible: false })}</td><td>${field("Materie e tecniche", `subjects.${i}.materials`, { multiline: true, rows: 1, labelVisible: false })}</td></tr>`;
   }).join("")}</tbody></table></div>` : '<p class="empty">Inserisci i soggetti per compilare materie e tecniche.</p>'}${state.materialsNotes ? field("Ulteriori materie e tecniche della scheda importata", "materialsNotes", { multiline: true }) : ""}`;
 }
 function historyCards(key, title) {
@@ -291,7 +292,7 @@ function immediateSection() {
     `<article class="repeat-card immediate-card"><div class="card-top"><h3>Intervento preesistente · ${index + 1}</h3>${removeButton("remove-immediate", index)}</div>${diagnosticContextTable([{ ...row, date: state.immediate.executedDate }], "Eseguito in data", "date", () => field("Macro-Area", `immediate.records.${index}.area`))}${field("Azioni condotte in loco", `immediate.records.${index}.action`, { wide: true, multiline: true })}</article>`,
   ).join("");
   return band("INTERVENTI ESEGUITI") + derived + previous +
-    (!derived && !previous ? '<p class="empty">Compila Risolto in data nella diagnostica per generare un intervento eseguito.</p>' : "") +
+    (!derived && !previous ? '<p class="empty">Compila "Risolto in data" nella diagnostica per generare un intervento eseguito.</p>' : "") +
     `<div class="wide-note">${field("Note aggiuntive", "immediate.notes", { multiline: true })}</div>`;
 }
 function diagnosticContextTable(rows, dateLabel, dateKey, areaControl = null) {

@@ -21,6 +21,7 @@ import {
   PAGE,
   BODY_WIDTH,
   TYPE,
+  singleLeading,
   COLORS,
   hasText,
   riskColor,
@@ -111,7 +112,7 @@ function identification(report, state, assets) {
     const valueWidth = 266.2 - report.width(label, TYPE.body, true) - 5;
     const height = Math.max(
       14.5,
-      report.wrap(value, valueWidth, valueSize, boldValue).length * Math.max(TYPE.leading, valueSize * 1.2) + 3,
+      report.wrap(value, valueWidth, valueSize, boldValue).length * Math.max(TYPE.leading, singleLeading(valueSize)) + 3,
     );
     report.rect(page, textX - 1, headerY - 2, 271.2, height, {
       fill: "#d9d9d9",
@@ -193,9 +194,6 @@ function identification(report, state, assets) {
     x += widths[i];
   });
   flow.y += max;
-  flow.paragraph("Materie e Tecniche:", state.general.materials, {
-    showEmpty: true, keepTogether: false,
-  });
 
   const frame = { x: 428.8, top: 28.8, width: 334.4, height: 523.2 };
   report.rect(page, frame.x, frame.top, frame.width, frame.height, {
@@ -245,10 +243,17 @@ function identification(report, state, assets) {
         { size: markerSize },
       ),
     );
+  return flow;
 }
 
 function historyAndCondition(flow, state) {
-  flow.section(HISTORY_TITLE, 18);
+  const firstRestoration = state.history.restorations.find(row => [row.date, row.action].some(hasText));
+  const firstHistory = firstRestoration || state.history.maintenance.find(row => [row.date, row.action].some(hasText));
+  const firstHistoryHeight = firstHistory ? 18 +
+    (hasText(firstHistory.date) ? flow.paragraphHeight("Data:", firstHistory.date) : 0) +
+    (hasText(firstHistory.action) ? TYPE.leading + flow.paragraphHeight("", firstHistory.action) : 0) +
+    TYPE.leading : 18;
+  flow.section(HISTORY_TITLE, Math.min(firstHistoryHeight, flow.freshHeight() - 32));
   for (const [key, title] of [
     ["restorations", "Interventi di RESTAURO precedenti"],
     ["maintenance", "Interventi di MANUTENZIONE precedenti"],
@@ -284,17 +289,24 @@ function historyAndCondition(flow, state) {
       flow.y += TYPE.leading;
     }
   }
-  flow.section(CONDITION_TITLE, 18);
-  for (const row of state.conditions.filter(
+  const conditionRows = state.conditions.filter(
     (r) => [r.subject, r.exposure, r.assessment].some(hasText) || r.methods.length,
-  )) {
-    const methodHeight = Math.max(22, flow.report.choiceLines(METHODS, flow.width - 124).length * 16 + 6);
-    const height =
+  );
+  // L'ultima riga della metodologia ha la stessa distanza dalla valutazione
+  // che separa le righe Soggetto ed Esposizione.
+  const methodHeight = TYPE.leading + 6 +
+    (flow.report.choiceLines(METHODS, flow.width - 124).length - 1) * 16;
+  const conditionHeight = row =>
       flow.paragraphHeight("Data del rilievo:", displayDate(row.date)) +
       flow.paragraphHeight("Soggetto:", row.subject) +
       flow.paragraphHeight("Esposizione:", row.exposure) +
       flow.paragraphHeight("Valutazione Sintetica:", row.assessment) +
       methodHeight;
+  flow.section(CONDITION_TITLE, conditionRows.length
+    ? Math.min(conditionHeight(conditionRows[0]), flow.freshHeight() - 32) : 0);
+  for (const [index, row] of conditionRows.entries()) {
+    if (index) flow.y += TYPE.leading * 2;
+    const height = conditionHeight(row);
     flow.ensure(Math.min(height, flow.freshHeight()));
     flow.paragraph("Data del rilievo:", displayDate(row.date), { showEmpty: true });
     flow.paragraph("Soggetto:", row.subject, { showEmpty: true });
@@ -317,8 +329,8 @@ function historyAndCondition(flow, state) {
     flow.paragraph("Valutazione Sintetica:", row.assessment, {
       showEmpty: true,
     });
-    flow.y += 6;
   }
+  if (conditionRows.length) flow.y += 6;
 }
 function diagnostics(flow, state) {
   const rows = state.diagnosis
@@ -523,7 +535,7 @@ function immediate(report, state) {
     const total = weights.reduce((sum, width) => sum + width, 0);
     const widths = weights.map(width => width / total * flow.width - 8);
     const tableHeight = Math.max(20, ...headers.map((text, i) =>
-      report.wrap(text, widths[i], 9.5, true).length * 11.4 + 8)) +
+      report.wrap(text, widths[i], 9.5, true).length * TYPE.leading + 8)) +
       Math.max(...values.map((text, i) => report.wrap(text, widths[i]).length)) * TYPE.leading + 20;
     const height = tableHeight +
       (dated ? flow.paragraphHeight("Sopralluogo:", displayDate(row.surveyDate)) : 0) +
@@ -744,8 +756,14 @@ export async function makePdf(state, assets, { layout = false, includePdf = fals
     ),
   );
   const report = new PdfReport(pdf, api, fonts, images, state, layout ? { sources } : null);
-  identification(report, state, assets);
-  const inspection = new Flow(report);
+  const inspection = identification(report, state, assets);
+  // La planimetria resta nella prima pagina; materiali e storico proseguono
+  // nello stesso flusso a tutta larghezza, a partire dalla pagina seguente.
+  inspection.next();
+  inspection.paragraph("Materie e Tecniche:", state.general.materials, {
+    showEmpty: true, keepTogether: false,
+  });
+  inspection.y += TYPE.leading * 2;
   historyAndCondition(inspection, state);
   diagnostics(inspection, state);
   priorities(inspection, state);

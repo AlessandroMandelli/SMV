@@ -35,11 +35,12 @@ function para(content = "", { keep = false, keepLines = false, after = 90, befor
     before: index ? 0 : before, align, shade, bullet, style, separator, line, exactLine, indent, hanging, tabs,
   })).join("");
   const imageHeight = content.match(/<wp:extent[^>]*cy="(\d+)"/);
-  const spacing = imageHeight ? `w:line="${Math.ceil(Number(imageHeight[1]) / 635 + 40)}" w:lineRule="atLeast"` : line ? `w:line="${Math.round(line * 20)}" w:lineRule="${exactLine ? "exact" : "atLeast"}"` : 'w:line="228" w:lineRule="auto"';
+  const spacing = imageHeight ? `w:line="${Math.ceil(Number(imageHeight[1]) / 635 + 40)}" w:lineRule="atLeast"` : line ? `w:line="${Math.round(line * 20)}" w:lineRule="${exactLine ? "exact" : "atLeast"}"` : 'w:line="240" w:lineRule="auto"';
   const stops = tabs.length ? `<w:tabs>${tabs.map(tab => `<w:tab w:val="${tab.align}" w:pos="${tab.position}"/>`).join("")}</w:tabs>` : "";
   return `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}${keep ? "<w:keepNext/>" : ""}${keepLines ? "<w:keepLines/>" : ""}${indent || hanging ? `<w:ind w:left="${indent}"${hanging ? ` w:hanging="${hanging}"` : ""}/>` : ""}${stops}<w:widowControl/><w:spacing w:before="${before}" w:after="${after}" ${spacing}/><w:jc w:val="${align}"/>${separator ? '<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="0" w:color="FFFFFF"/></w:pBdr>' : ""}${shade ? `<w:shd w:fill="${shade}"/>` : ""}${bullet >= 0 ? `<w:numPr><w:ilvl w:val="${bullet}"/><w:numId w:val="1"/></w:numPr>` : ""}</w:pPr>${content}</w:p>`;
 }
 const blank = () => para("", { after: 0 });
+const doubleParagraph = () => blank() + blank();
 const pageBreak = () => '<w:p><w:pPr><w:pageBreakBefore/><w:keepNext/><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr></w:p>';
 function label(title, value, { always = false, boldValue = false, valueSize = 19, ...options } = {}) {
   return always || filled(value) ? para(run(title, { bold: true }) + run(" " + (value ?? ""), { bold: boldValue, size: valueSize }), options) : "";
@@ -191,11 +192,11 @@ export async function makeDocx(state, assets) {
   for (const [title, value, key] of [["Oggetto:", g.object, "object"], ["Cronologia:", g.chronology], ["Autore:", g.author], ["Quota s.l.m.:", measureText(g.altitude)], ["Distanza Santuario:", measureText(g.distance)], ["Complesso:", g.complex], ["Ente Proprietario:", g.owner]]) left += label(title, value, { always: true, boldValue: isGeneralBold(state, key) });
   left += band("2. SOGGETTO E DATI TECNICO-DIMENSIONALI") + label("Soggetto:", "", { always: true, keep: true }) + para(run(g.subject));
   left += blank() + label("Dimensioni:", `H: ${measureText(g.height)}\t\tL: ${measureText(g.width)}\t\tP: ${measureText(g.depth)}`, { always: true });
-  left += blank() + label("Materie e Tecniche:", "", { always: true, keep: true }) + para(run(g.materials));
   // La mappa limita il testo soltanto sulla pagina in cui è ancorata. Il corpo
   // rimane nel flusso principale Word e prosegue poi a tutta larghezza.
   let body = firstPageMap(map) + left;
-  body += pageBreak() + band("3. STORICO MANUTENTIVO");
+  body += pageBreak() + label("Materie e Tecniche:", "", { always: true, keep: true }) + para(run(g.materials));
+  body += doubleParagraph() + band("3. STORICO MANUTENTIVO");
   for (const [key, title] of [["restorations", "Interventi di RESTAURO precedenti"], ["maintenance", "Interventi di MANUTENZIONE precedenti"]]) {
     const rows = state.history[key].filter(row => any(row, ["date", "action"]));
     if (rows.length) body += para(run(title, { bold: true }), { keep: true });
@@ -207,14 +208,17 @@ export async function makeDocx(state, assets) {
     }
   }
   body += band("4. STATO CONSERVATIVO ATTUALE");
-  for (const row of state.conditions.filter(row => any(row, ["subject", "exposure", "assessment"]) || row.methods.length)) {
+  const conditionRows = state.conditions.filter(row => any(row, ["subject", "exposure", "assessment"]) || row.methods.length);
+  for (const [index, row] of conditionRows.entries()) {
+    if (index) body += doubleParagraph();
     const content = label("Data del rilievo:", displayDate(row.date), { always: true, keep: true, keepLines: true }) +
       label("Soggetto:", row.subject, { always: true, keep: true, keepLines: true }) +
       label("Esposizione:", row.exposure, { always: true, keep: true, keepLines: true }) +
       para(run("Metodologia Ispezione: ", { bold: true }) + choices(METHODS, row.methods), { keep: true, keepLines: true }) +
       label("Valutazione Sintetica:", row.assessment, { always: true, keepLines: true });
-    body += table([[content]], [WIDTH], { border: false, padding: 0 }) + blank();
+    body += table([[content]], [WIDTH], { border: false, padding: 0 });
   }
+  if (conditionRows.length) body += blank();
   body += band("5. DIAGNOSTICA DEL DEGRADO E PRIORITÀ DI INTERVENTO");
   body += dataTable(["ID", "Macro-Area", "Elemento", "Patologia Riscontrata", "Cause Principali", "Livello di Rischio", "Data del rilievo", "Risolto in data"], state.diagnosis.filter(diagnosisHasContent).map(row => [row.reference, row.area, row.element, row.pathology, row.causes, row.risk, displayDate(row.detectedDate), displayDate(row.resolvedDate)]), [700, 1700, 1700, 3100, 2700, 1500, 1500, 1500]);
   function timing(risk, window, title) {
@@ -302,7 +306,7 @@ export async function makeDocx(state, assets) {
   const relXml = entries => XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + entries.join("") + '</Relationships>';
   zip.file("word/document.xml", XML + `<w:document ${NS}><w:body>${body}</w:body></w:document>`);
   const footerStyle = '<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="15"/><w:szCs w:val="15"/></w:rPr></w:style>';
-  zip.file("word/styles.xml", XML + `<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="19"/><w:color w:val="1E3232"/><w:lang w:val="it-IT"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="90" w:line="228" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="26"/><w:color w:val="005B60"/></w:rPr></w:style>${footerStyle}</w:styles>`);
+  zip.file("word/styles.xml", XML + `<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="19"/><w:color w:val="1E3232"/><w:lang w:val="it-IT"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="90" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="26"/><w:color w:val="005B60"/></w:rPr></w:style>${footerStyle}</w:styles>`);
   zip.file("word/numbering.xml", XML + `<w:numbering ${NS}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="multilevel"/>${[0, 1].map(level => `<w:lvl w:ilvl="${level}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="${level ? "○" : "•"}"/><w:lvlJc w:val="left"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="${(level + 1) * 500}"/></w:tabs><w:ind w:left="${(level + 1) * 500}" w:hanging="240"/></w:pPr></w:lvl>`).join("")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`);
   zip.file("word/settings.xml", XML + `<w:settings ${NS}><w:updateFields w:val="true"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`);
   zip.file("word/footerDefault.xml", XML + `<w:ftr ${NS}>${footer}</w:ftr>`);
