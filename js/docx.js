@@ -252,10 +252,16 @@ export async function makeDocx(state, assets) {
   // Le note generali dell'ispezione restano nel riquadro a fondo pagina.
   body += note(state.inspectionNotes);
   for (const stage of photoGroups(photos)) {
-  const photos = stage.photos;
+  const dated = visits.length > 1;
+  const groups = dated ? [...new Set(stage.photos.map(photo => photo.surveyDate || ""))].map(date =>
+    ({ date, photos: stage.photos.filter(photo => (photo.surveyDate || "") === date) })) : [{ date: "", photos: stage.photos }];
+  for (const group of groups) {
+  const photos = group.photos;
   for (let offset = 0; offset < photos.length; offset += 4) {
     body += pageBreak();
-    const rows = [[{ content: band(photoTitle(stage)), span: 2, shade: "FFFFFF" }]];
+    const dateHeading = dated && filled(group.date)
+      ? para(run("Sopralluogo del " + displayDate(group.date), { bold: true }), { keep: true }) : "";
+    const rows = [[{ content: band(photoTitle(stage)) + dateHeading, span: 2, shade: "FFFFFF" }]];
     const cells = [];
     for (const photo of photos.slice(offset, offset + 4)) {
       const extension = photo.data.startsWith("data:image/png") ? "png" : "jpg";
@@ -266,6 +272,7 @@ export async function makeDocx(state, assets) {
     while (cells.length % 2) cells.push(blank());
     for (let index = 0; index < cells.length; index += 2) rows.push(cells.slice(index, index + 2));
     body += table(rows, [WIDTH / 2, WIDTH / 2], { border: false, headers: true, stripe: false, padding: 90 });
+  }
   }
   }
   const sectionProperties = () => `<w:sectPr><w:footerReference w:type="default" r:id="footerDefault"/><w:type w:val="nextPage"/><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/><w:pgMar w:top="576" w:right="576" w:bottom="1120" w:left="576" w:header="180" w:footer="179"/></w:sectPr>`;
