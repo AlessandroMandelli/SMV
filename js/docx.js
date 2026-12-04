@@ -279,7 +279,8 @@ export async function makeDocx(state, assets) {
     content += dataTable(["ID", "Macro-Area", "Elemento", "Patologia", "Cause principali", "Eseguito in data"],
       [[row.reference, row.area, row.element, row.pathology, row.causes, displayDate(row.date || state.immediate.executedDate)]],
       [700, 2700, 2700, 3860, 3100, 1900]);
-    content += label("Azioni condotte in loco:", row.action);
+    if (filled(row.action)) content += para(run("Azioni condotte in loco:", { bold: true }), { keep: true }) +
+      para(run(row.action.trimStart()), { align: "left" });
     body += table([[content]], [WIDTH], { border: false, padding: 0 }) + blank();
   }
   body += note(state.immediate.notes, 1600);

@@ -520,10 +520,16 @@ export class Flow {
       if (offset < lines.length) this.next();
     }
   }
-  table(headers, rows, proportions, { riskColumn = -1, rowFill = null } = {}) {
-    if (!rows.length) return;
+  table(headers, rows, proportions, { riskColumn = -1, rowFill = null, sectionTitle = "" } = {}) {
+    if (!rows.length) {
+      if (sectionTitle) this.section(sectionTitle);
+      return;
+    }
     const columns = headers.map((_, i) => i).filter(i => rows.some(row => hasText(row[i])));
-    if (!columns.length) return;
+    if (!columns.length) {
+      if (sectionTitle) this.section(sectionTitle);
+      return;
+    }
     headers = columns.map(i => headers[i]);
     rows = rows.map(row => columns.map(i => row[i]));
     proportions = columns.map(i => proportions[i]);
@@ -532,7 +538,6 @@ export class Flow {
     const isBold = (value, i) => i === resolutionColumn && hasText(value);
     const total = proportions.reduce((a, b) => a + b, 0);
     const widths = proportions.map((w) => (w / total) * this.width);
-    this.report.beginTable(headers, widths);
     const xs = [this.x];
     widths.forEach((w) => xs.push(xs.at(-1) + w));
     const headerHeight = Math.max(
@@ -563,7 +568,12 @@ export class Flow {
     };
     const firstRowHeight = Math.max(...rows[0].map((value, i) =>
       this.report.wrap(value, widths[i] - 8, TYPE.body, isBold(value, i)).length)) * TYPE.leading + 8;
-    this.ensure(headerHeight + Math.min(firstRowHeight, this.freshHeight() - headerHeight));
+    // Misura titolo, intestazioni e prima riga con le stesse colonne effettive
+    // della tabella, così nessun cambio pagina può lasciare il titolo da solo.
+    if (sectionTitle) this.section(sectionTitle,
+      headerHeight + Math.min(firstRowHeight, this.freshHeight() - 32 - headerHeight));
+    else this.ensure(headerHeight + Math.min(firstRowHeight, this.freshHeight() - headerHeight));
+    this.report.beginTable(headers, widths);
     header();
     const next = () => {
       this.next();
@@ -576,7 +586,9 @@ export class Flow {
       const lineCount = Math.max(...cells.map((c) => c.length));
       const whole = lineCount * TYPE.leading + 8;
       const fullCapacity = this.freshHeight() - headerHeight;
-      if (this.y + whole > PAGE.bottom && whole <= fullCapacity) next();
+      // Una prima riga più alta dello spazio disponibile sotto il titolo
+      // continua nella pagina seguente, iniziando comunque accanto al titolo.
+      if ((index > 0 || !sectionTitle) && this.y + whole > PAGE.bottom && whole <= fullCapacity) next();
       let offset = 0;
       while (offset < lineCount) {
         if (this.y + TYPE.leading + 8 > PAGE.bottom) next();

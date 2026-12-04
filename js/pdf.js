@@ -341,22 +341,10 @@ function diagnostics(flow, state) {
       displayDate(r.resolvedDate),
     ]);
   const weights = [50, 115, 115, 210, 190, 105, 100, 100];
-  const total = weights.reduce((a, b) => a + b, 0);
-  const firstHeight = rows.length
-    ? Math.max(
-        ...rows[0].map(
-          (value, i) =>
-            flow.report.wrap(value, (weights[i] / total) * flow.width - 8)
-              .length,
-        ),
-      ) *
-        TYPE.leading +
-      8
-    : 0;
-  flow.section(
-    DIAGNOSIS_TITLE,
-    rows.length ? 32 + Math.min(firstHeight, flow.freshHeight() - 64) : 0,
-  );
+  // La sezione precedente può occupare al massimo due terzi dell'area utile.
+  // Il paragrafo separatore serve solo quando le sezioni condividono la pagina.
+  if (flow.y - PAGE.margin > flow.freshHeight() * 2 / 3) flow.next();
+  else if (flow.y > PAGE.margin) flow.y += TYPE.leading;
   flow.table(
     [
       "ID",
@@ -370,7 +358,7 @@ function diagnostics(flow, state) {
     ],
     rows,
     weights,
-    { riskColumn: 5 },
+    { riskColumn: 5, sectionTitle: DIAGNOSIS_TITLE },
   );
 }
 function priorities(flow, state) {
