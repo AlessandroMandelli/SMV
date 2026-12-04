@@ -1,5 +1,6 @@
 import { displayDate, immediateRows, measureText } from "./model.js";
 import { photoIndex, photosForSurvey, preventiveRows } from "./surveys.js";
+import { photoGroups, photoTitle } from "./photo-stages.js";
 
 const escape = value => String(value ?? "").replace(/[&<>"']/g, char =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -27,7 +28,7 @@ function field(key, value) {
   return `<p><strong>${labels[key] || key}:</strong> ${content(value)}</p>`;
 }
 function card(row, keys = Object.keys(row).filter(key =>
-  !["id", "diagnosisId"].includes(key) && typeof row[key] === "string" && row[key].trim())) {
+  !["id", "diagnosisId", "subjectId", "legacyExposure"].includes(key) && typeof row[key] === "string" && row[key].trim())) {
   const methods = row.methods?.length ? `<p><strong>Metodologia ispezione:</strong> ${content(row.methods.join(", "))}</p>` : "";
   return `<div class="history-record">${keys.map(key => field(key, row[key])).join("")}${methods}</div>`;
 }
@@ -62,8 +63,8 @@ export function historyPage(data, section, images = new Map(), previousVisits = 
         `<h3>Indice di priorità</h3>${priorities(data)}${note(data.inspectionNotes)}`;
     case "photos": {
       const photos = photosForSurvey(data, images);
-      return photos.length ? `<div class="photo-grid">${photos.map(photo =>
-        `<article><img loading="lazy" src="${escape(photo.data)}" alt="Fotografia del sopralluogo"><p>Inserita il ${content(displayDate(photo.insertedDate || photo.surveyDate))}</p><p>${content(photo.caption)}</p></article>`).join("")}</div>` : "<p>Nessuna fotografia inserita.</p>";
+      return photos.length ? photoGroups(photos).map(stage => `<h3>${escape(photoTitle(stage))}</h3><div class="photo-grid">${stage.photos.map(photo =>
+        `<article><img loading="lazy" src="${escape(photo.data)}" alt="Fotografia del sopralluogo"><p>Inserita il ${content(displayDate(photo.insertedDate || photo.surveyDate))}</p><p>${content(photo.caption)}</p></article>`).join("")}</div>`).join("") : "<p>Nessuna fotografia inserita.</p>";
     }
     case "immediate": {
       const references = new Map(data.diagnosis.map(row => [row.id, row.reference]));

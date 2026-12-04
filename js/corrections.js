@@ -1,4 +1,5 @@
 import { windowsForRisk, inheritedRiskSource, syncDiagnosticLinks } from "./model.js";
+import { syncSubjectLinks } from "./subjects.js";
 
 const dataVersions = state => [state, ...state.surveys.map(visit => visit.data)];
 const at = (data, keys) => keys.reduce((value, key) => value?.[key], data);
@@ -17,6 +18,7 @@ function fieldTargets(state, keys, correction) {
     const data = visit.data;
     let row, parent;
     if (keys[0] === "general") row = data.general;
+    else if (keys[0] === "materialsNotes") row = data;
     else if (keys[0] === "photos")
       row = data.photoDetails.find(photo => photo.id === current.id);
     else if (keys[0] === "diagnosis" && keys[2] === "actions") {
@@ -66,6 +68,10 @@ export function editField(state, path, value, { correction = false } = {}) {
     state.assetSnapshot.fixed[property] = value;
   if (path === "general.date" && !state.updateBaseline &&
     !state.surveys.some(visit => visit.id !== state.survey.id)) state.survey.date = value;
+  if (keys[0] === "subjects" || path === "materialsNotes") {
+    syncSubjectLinks(state, { createConditions: true });
+    if (correction) for (const visit of state.surveys) syncSubjectLinks(visit.data);
+  }
   if (correction && diagnosis && property === "resolvedDate" && !value) pruneBaseline(state);
   let linksChanged = false;
   if (keys[0] === "diagnosis") {
@@ -83,6 +89,7 @@ export function editField(state, path, value, { correction = false } = {}) {
 function pruneBaseline(state) {
   if (!state.updateBaseline) return;
   const present = {
+    subjects: state.subjects,
     conditions: state.conditions,
     diagnosis: state.diagnosis,
     restorations: state.history.restorations,

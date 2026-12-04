@@ -34,6 +34,8 @@ import { VERSION, PWA_URL } from "./config.js";
 import { ExportFiles } from "./export.js";
 import { initHomeTitle } from "./home-title.js";
 import { checkForUpdates, rememberUpdateView, takeUpdateView } from "./updates.js";
+import { SURFACES, subjectRecord, activeSubjects, exposureFor, syncSubjectLinks, removeSubject } from "./subjects.js";
+import { PHOTO_STAGES, photoStage, photoTitle } from "./photo-stages.js";
 
 const $ = (id) => document.getElementById(id);
 const exportFiles = new ExportFiles($("exportReady"), notify);
@@ -58,6 +60,7 @@ let assets = [],
   savedRevision = 0,
   toastTimer,
   busy = false,
+  pendingPhotoStage = "before",
   pendingImport = null;
 function notify(message) {
   $("toast").textContent = message;
@@ -213,7 +216,17 @@ function firstSection() {
     field(label, "general." + key, options);
   return `<div class="first-layout"><div><div class="fields">${field("ID scheda", "general.id", { wide: true })}${field("Data", "general.date", { type: "date" })}${field("Ora", "general.time", { type: "time" })}</div>
   ${band("1. IDENTIFICAZIONE DEL BENE")}<div class="fields">${general("Oggetto", "object", { wide: true })}${general("Cronologia", "chronology")}${general("Autore", "author")}${general("Quota s.l.m.", "altitude", { unit: true })}${general("Distanza dal Santuario", "distance", { unit: true })}${general("Complesso", "complex", { wide: true })}${general("Ente proprietario", "owner", { wide: true })}</div>
-  ${band("2. SOGGETTO E DATI TECNICO-DIMENSIONALI")}<div class="fields">${general("Soggetto", "subject", { wide: true, multiline: true })}</div><div class="fields three wide-note">${general("Altezza H", "height", { unit: true })}${general("Larghezza L", "width", { unit: true })}${general("Profondità P", "depth", { unit: true })}</div><div class="wide-note">${general("Materie e Tecniche", "materials", { multiline: true })}</div></div>${mapHtml()}</div>`;
+  ${band("2. SOGGETTO E DATI TECNICO-DIMENSIONALI")}${subjectsEditor()}<div class="fields three wide-note">${general("Altezza H", "height", { unit: true })}${general("Larghezza L", "width", { unit: true })}${general("Profondità P", "depth", { unit: true })}</div><div id="materialsEditor" class="wide-note">${materialsEditor()}</div></div>${mapHtml()}</div>`;
+}
+function subjectsEditor() {
+  return `<h3>Soggetto</h3>${SURFACES.map(group => `<section class="subject-group"><h4>${escape(group.title)}</h4>${state.subjects.map((row, i) => row.surface === group.key ? `<div class="subject-row">${field("Soggetto", `subjects.${i}.name`)}<button type="button" class="remove subject-remove" data-action="remove-subject" data-index="${i}" aria-label="Rimuovi soggetto" title="Rimuovi soggetto">−</button></div>` : "").join("")}<button class="add-button" type="button" data-action="add-subject" data-surface="${group.key}">＋ Aggiungi soggetto</button></section>`).join("")}`;
+}
+function materialsEditor() {
+  const rows = activeSubjects(state);
+  return `<h3>Materie e tecniche</h3>${rows.length ? `<div class="table-wrap"><table class="materials-table"><thead><tr><th scope="col">Soggetto</th><th scope="col">Materie e tecniche</th></tr></thead><tbody>${rows.map(row => {
+    const i = state.subjects.indexOf(row);
+    return `<tr><th scope="row">${escape(row.name)}<small>${escape(exposureFor(row))}</small></th><td>${field("Materie e tecniche", `subjects.${i}.materials`, { multiline: true })}</td></tr>`;
+  }).join("")}</tbody></table></div>` : '<p class="empty">Inserisci i soggetti per compilare materie e tecniche.</p>'}${state.materialsNotes ? field("Ulteriori materie e tecniche della scheda importata", "materialsNotes", { multiline: true }) : ""}`;
 }
 function historyCards(key, title) {
   return `${band(title)}${state.history[key].map((r, i) => `<article class="repeat-card"><div class="card-top"><h3>${escape(title)} · ${i + 1}</h3>${removeButton("remove-history", i, `data-key="${key}"`)}</div><div class="fields">${field("Data", `history.${key}.${i}.date`)}${field("Azione", `history.${key}.${i}.action`, { multiline: true, wide: true })}</div></article>`).join("")}<div class="repeat-actions">${addButton("Aggiungi intervento", "add-history", `data-key="${key}"`)}</div>`;
@@ -222,7 +235,7 @@ function historySection() {
   return `${band("3. STORICO MANUTENTIVO")}${historyCards("restorations", "Interventi di RESTAURO precedenti")}${historyCards("maintenance", "Interventi di MANUTENZIONE precedenti")}`;
 }
 function conditionsSection() {
-  return `${band("4. STATO CONSERVATIVO ATTUALE")}${state.conditions.map((r, i) => `<article class="repeat-card condition-card"><div class="card-top"><h3>Stato conservativo · ${i + 1}</h3>${removeButton("remove-condition", i)}</div>${field("Data del rilievo", `conditions.${i}.date`, { type: "date" })}${field("Esposizione", `conditions.${i}.exposure`)}${choices("Metodologia Ispezione", `conditions.${i}.methods`, METHODS, true)}${field("Valutazione sintetica", `conditions.${i}.assessment`, { multiline: true })}</article>`).join("")}<div class="repeat-actions">${addButton("Aggiungi stato conservativo", "add-condition")}</div>`;
+  return `${band("4. STATO CONSERVATIVO ATTUALE")}${state.conditions.map((r, i) => `<article class="repeat-card condition-card"><div class="card-top"><h3>${escape(r.subject || "Stato conservativo")} · ${i + 1}</h3>${state.conditions.filter(row => row.subjectId === r.subjectId).length > 1 ? removeButton("remove-condition", i) : ""}</div>${field("Data del rilievo", `conditions.${i}.date`, { type: "date" })}${fixedField("Soggetto", r.subject)}${fixedField("Esposizione", r.exposure)}${choices("Metodologia Ispezione", `conditions.${i}.methods`, METHODS, true)}${field("Valutazione sintetica", `conditions.${i}.assessment`, { multiline: true })}${r.subjectId ? `<div class="repeat-actions">${addButton("Aggiungi rilievo per questo soggetto", "add-condition", `data-subject="${escape(r.subjectId)}"`)}</div>` : ""}</article>`).join("")}${!state.conditions.length ? '<p class="empty">Inserisci prima i soggetti nella sezione di identificazione del bene.</p>' : ""}`;
 }
 const diagnosisHeaders = [
   "ID",
@@ -268,7 +281,7 @@ function refreshPriorities() {
   if (container) container.innerHTML = priorityCards();
 }
 function photosSection() {
-  return `${band("6. ATLANTE FOTOGRAFICO")}<div class="photo-actions"><button type="button" data-action="camera" class="primary">Scatta foto</button><button type="button" data-action="photos">Carica foto</button></div><div class="photo-grid">${state.photos.map((p, i) => `<article class="photo-card"><img src="${escape(p.data)}" alt="Fotografia ${i + 1}"><div><span>Foto ${i + 1} · Inserita il ${escape(displayDate(p.insertedDate || p.surveyDate))}</span>${removeButton("remove-photo", i)}</div>${field("Didascalia", `photos.${i}.caption`, { multiline: true })}</article>`).join("")}</div>${!state.photos.length ? '<p class="empty">Aggiungi le fotografie del sopralluogo.</p>' : ""}`;
+  return PHOTO_STAGES.map(stage => `<section class="photo-stage" data-photo-stage="${stage.key}">${band(photoTitle(stage))}<div class="photo-actions"><button type="button" data-action="camera" data-stage="${stage.key}" class="primary">Scatta foto</button><button type="button" data-action="photos" data-stage="${stage.key}">Carica foto</button></div><div class="photo-grid">${state.photos.map((p, i) => photoStage(p) === stage.key ? `<article class="photo-card"><img src="${escape(p.data)}" alt="Fotografia ${i + 1}"><div><span>Foto ${i + 1} · Inserita il ${escape(displayDate(p.insertedDate || p.surveyDate))}</span>${removeButton("remove-photo", i)}</div>${field("Didascalia", `photos.${i}.caption`, { multiline: true })}</article>` : "").join("")}</div>${!state.photos.some(photo => photoStage(photo) === stage.key) ? '<p class="empty">Aggiungi le fotografie del sopralluogo.</p>' : ""}</section>`).join("");
 }
 function immediateSection() {
   const derived = state.diagnosis.map((row, index) => row.resolvedDate
@@ -354,6 +367,7 @@ function setBusy(value) {
     for (const control of form.querySelectorAll("button, input, select, textarea")) control.disabled = value;
 }
 function render() {
+  if (syncSubjectLinks(state, { createConditions: true })) changed();
   if (syncDiagnosticLinks(state)) changed();
   const section = SECTION_DEFINITIONS[state.section];
   syncPageLock();
@@ -404,6 +418,10 @@ $("sectionContent").addEventListener("input", (event) => {
   const linksChanged = set(el.dataset.path, el.value);
   el.setCustomValidity("");
   changed();
+  if (/^subjects\.\d+\.name$/.test(el.dataset.path)) {
+    const editor = $("materialsEditor");
+    if (editor) editor.innerHTML = materialsEditor();
+  }
   if (linksChanged) refreshPriorities();
 });
 $("sectionContent").addEventListener("change", (event) => {
@@ -431,13 +449,15 @@ $("sectionContent").addEventListener("change", (event) => {
   } else if (el.type === "radio") {
     if (el.checked) linksChanged = set(el.dataset.path, el.value);
   } else linksChanged = set(el.dataset.path, el.value);
-  if (el.tagName === "SELECT") {
+  if (el.tagName === "SELECT" && el.dataset.path.endsWith(".risk")) {
     el.className =
       "risk-" +
       ({ BASSO: "low", MEDIO: "medium", ALTO: "high" }[el.value] || "");
   }
   changed();
-  if (el.dataset.path.endsWith(".risk")) {
+  if (el.dataset.path.endsWith(".stage")) {
+    render();
+  } else if (el.dataset.path.endsWith(".risk")) {
     render();
   } else if (linksChanged) refreshPriorities();
 });
@@ -461,10 +481,12 @@ $("sectionContent").addEventListener("click", (event) => {
   const { action, key, row } = button.dataset;
   const i = Number(button.dataset.index);
   if (action === "camera") {
+    pendingPhotoStage = button.dataset.stage || "before";
     $("cameraInput").click();
     return;
   }
   if (action === "photos") {
+    pendingPhotoStage = button.dataset.stage || "before";
     $("photoInput").click();
     return;
   }
@@ -494,6 +516,12 @@ $("sectionContent").addEventListener("click", (event) => {
     }
   }
   switch (action) {
+    case "add-subject":
+      state.subjects.push(subjectRecord(button.dataset.surface));
+      break;
+    case "remove-subject":
+      removeSubject(state, i, { correction: pageUnlocked() });
+      break;
     case "add-history":
       state.history[key].push(historyRecord());
       break;
@@ -501,7 +529,12 @@ $("sectionContent").addEventListener("click", (event) => {
       state.history[key].splice(i, 1);
       break;
     case "add-condition":
-      state.conditions.push({ ...conditionRecord(), date: state.survey.date });
+      {
+        const subject = state.subjects.find(row => row.id === button.dataset.subject);
+        if (!subject?.name.trim()) return;
+        state.conditions.push({ ...conditionRecord(), subjectId: subject.id, subject: subject.name,
+          exposure: exposureFor(subject), date: state.survey.date });
+      }
       break;
     case "remove-condition":
       state.conditions.splice(i, 1);
@@ -701,12 +734,14 @@ document.addEventListener("click", (e) => {
 async function insertPhotos(files) {
   if (busy || !state || !files.length) return;
   const target = state;
+  const stage = pendingPhotoStage;
   let failures = 0, added = 0;
   setBusy(true);
   try {
     for (const file of files) {
       try {
         const photo = await readPhoto(file, target.survey.date);
+        photo.stage = stage;
         if (state !== target) return;
         target.photos.push(photo);
         added++;

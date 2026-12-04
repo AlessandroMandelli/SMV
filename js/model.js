@@ -1,8 +1,10 @@
 /** Modello unico condiviso da editor, bozza, JSON e PDF. */
 import { EDITOR_LAYOUT_VERSION, importedSection } from "./sections.js";
+import { subjectRecord, migrateSubjects } from "./subjects.js";
+import { photoStage } from "./photo-stages.js";
 export { SECTIONS } from "./sections.js";
 export const APP_ID = "schede-restauro";
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const COMMON = Object.freeze({
   operator: "Francesco Maria Peron",
   company: "Cròmo s.c.ar.l.",
@@ -63,6 +65,9 @@ export function localTime(d = new Date()) {
 export const historyRecord = () => ({ id: uid(), date: "", action: "" });
 export const conditionRecord = () => ({
   id: uid(),
+  subjectId: "",
+  subject: "",
+  legacyExposure: "",
   date: "",
   exposure: "",
   methods: [],
@@ -198,6 +203,8 @@ export function newState(assetId) {
       maintenance: [],
     },
     conditions: [],
+    subjects: [subjectRecord("internal"), subjectRecord("external")],
+    materialsNotes: "",
     diagnosis: [],
     priorities: [],
     inspectionNotes: "",
@@ -287,7 +294,7 @@ export function applyFixed(state, assets, { initialize = true } = {}) {
 }
 export const isGeneralBold = (state, key) => state.assetSnapshot?.boldFields?.includes(key) === true;
 export function parseState(input, assets, { allowIncomplete = false } = {}) {
-  if (!input || input.app !== APP_ID || ![1, SCHEMA_VERSION].includes(input.schemaVersion))
+  if (!input || input.app !== APP_ID || ![1, 2, SCHEMA_VERSION].includes(input.schemaVersion))
     throw Error(
       "JSON non compatibile. Usa una scheda esportata da questa versione. Le bozze precedenti rimangono nel browser.",
     );
@@ -366,6 +373,7 @@ export function parseState(input, assets, { allowIncomplete = false } = {}) {
     "action",
   ]);
   out.conditions = records(input.conditions, conditionRecord, [
+    "subjectId", "subject", "legacyExposure",
     "date",
     "exposure",
     "assessment",
@@ -442,7 +450,8 @@ export function parseState(input, assets, { allowIncomplete = false } = {}) {
       p.height <= 0
     )
       throw Error("Dimensioni fotografia non valide.");
-    return { id: text(p.id) || uid(), data: p.data, width: p.width, height: p.height, surveyDate: date(p.surveyDate || input.general?.date), insertedDate: date(p.insertedDate || p.surveyDate || input.general?.date), caption: text(p.caption) };
+    if (p.stage && !["before", "during", "after"].includes(p.stage)) throw Error("Sezione fotografica non valida.");
+    return { id: text(p.id) || uid(), data: p.data, width: p.width, height: p.height, surveyDate: date(p.surveyDate || input.general?.date), insertedDate: date(p.insertedDate || p.surveyDate || input.general?.date), caption: text(p.caption), stage: photoStage(p) };
   };
   out.photos = arr(input.photos).map(photo);
   out.photoArchive = arr(input.photoArchive || []).map(photo);
@@ -461,6 +470,7 @@ export function parseState(input, assets, { allowIncomplete = false } = {}) {
     notes: text(value?.notes),
   });
   out.survey = survey(input.survey, { date: out.general.date });
+  migrateSubjects(out, input);
   const photoById = new Map([...out.photoArchive, ...out.photos].map(p => [p.id, p]));
   out.surveys = arr(input.surveys || []).map(entry => {
     const meta = survey(entry);
@@ -470,7 +480,8 @@ export function parseState(input, assets, { allowIncomplete = false } = {}) {
       return photoById.get(id);
     });
     // Riutilizza la validazione senza introdurre uno storico ricorsivo.
-    const parsed = parseState({ ...out, ...entry.data, photos, survey: meta,
+    const parsed = parseState({ ...out, ...entry.data, subjects: entry.data.subjects,
+      materialsNotes: entry.data.materialsNotes, photos, survey: meta,
       surveys: [], photoArchive: [], updateBaseline: null },
       assets.map(a => ({ ...a, fixed: {} })), { allowIncomplete });
     const data = surveyData(parsed);
@@ -484,7 +495,7 @@ export function parseState(input, assets, { allowIncomplete = false } = {}) {
         throw Error("Metadati fotografici dello storico non coerenti.");
       data.photoDetails = data.photoIds.map(id => {
         const p = byId.get(id);
-        return { id, caption: text(p.caption), insertedDate: date(p.insertedDate),
+        return { id, caption: text(p.caption), insertedDate: date(p.insertedDate), stage: photoStage(p),
           surveyDate: date(p.surveyDate || meta.date) };
       });
     }
@@ -505,6 +516,7 @@ export function parseState(input, assets, { allowIncomplete = false } = {}) {
     const baseline = input.updateBaseline;
     const ids = key => arr(baseline[key] || []).map(text).filter(Boolean);
     out.updateBaseline = { conditions: ids("conditions"), diagnosis: ids("diagnosis"),
+      subjects: baseline.subjects ? ids("subjects") : out.subjects.map(row => row.id),
       restorations: ids("restorations"), maintenance: ids("maintenance"), actions: ids("actions"),
       priorities: ids("priorities"), immediate: ids("immediate"), resolved: ids("resolved") };
     // Completa i blocchi dei JSON delle versioni precedenti dal sopralluogo chiuso.
@@ -520,11 +532,11 @@ export function parseState(input, assets, { allowIncomplete = false } = {}) {
 
 /** Dati immutabili di un sopralluogo. Le foto sono referenziate, mai duplicate. */
 export function surveyData(state, { clone = true } = {}) {
-  const keys = ["general", "history", "conditions", "diagnosis", "priorities",
+  const keys = ["general", "subjects", "materialsNotes", "history", "conditions", "diagnosis", "priorities",
     "inspectionNotes", "immediate", "preventive"];
   const data = Object.fromEntries(keys.map(key => [key, state[key]]));
   data.photoIds = state.photos.map(p => p.id);
-  data.photoDetails = state.photos.map(({ id, caption = "", insertedDate = "", surveyDate = "" }) =>
-    ({ id, caption, insertedDate, surveyDate }));
+  data.photoDetails = state.photos.map(({ id, caption = "", insertedDate = "", surveyDate = "", stage = "before" }) =>
+    ({ id, caption, insertedDate, surveyDate, stage }));
   return clone ? structuredClone(data) : data;
 }

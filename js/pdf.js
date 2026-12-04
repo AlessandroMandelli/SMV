@@ -1,6 +1,7 @@
 import { surveyEntries, preventiveGroups, maintenanceEntries, allPhotos } from "./surveys.js";
 import { VERSION } from "./config.js";
 import { ROAD_SIZE, ROAD_POINTS, DOCUMENT_MAP_WIDTH, mapAssets } from "./road.js";
+import { photoGroups, photoTitle } from "./photo-stages.js";
 import {
   COMMON,
   METHODS,
@@ -79,7 +80,6 @@ async function libraries() {
 const HISTORY_TITLE = "3. STORICO MANUTENTIVO";
 const CONDITION_TITLE = "4. STATO CONSERVATIVO ATTUALE";
 const DIAGNOSIS_TITLE = "5. DIAGNOSTICA DEL DEGRADO E PRIORITÀ DI INTERVENTO";
-const PHOTO_TITLE = "6. ATLANTE FOTOGRAFICO";
 const IMMEDIATE_TITLE = "INTERVENTI ESEGUITI";
 const PREVENTIVE_TITLE = "AZIONI PREVENTIVE";
 const actionHasContent = (action) =>
@@ -171,7 +171,7 @@ function identification(report, state, assets) {
   flow.y = Math.max(flow.firstColumn ? top + 150.5 : flow.y + 8, flow.y + 12);
   flow.section("2. SOGGETTO E DATI TECNICO-DIMENSIONALI", 18);
   flow.paragraph("Soggetto:", state.general.subject, {
-    showEmpty: true,
+    showEmpty: true, keepTogether: false,
   });
   flow.ensure(18);
   // Un'unica riga con le tre dimensioni; i valori lunghi vanno a capo nei campi.
@@ -194,7 +194,7 @@ function identification(report, state, assets) {
   });
   flow.y += max;
   flow.paragraph("Materie e Tecniche:", state.general.materials, {
-    showEmpty: true,
+    showEmpty: true, keepTogether: false,
   });
 
   const frame = { x: 428.8, top: 28.8, width: 334.4, height: 523.2 };
@@ -286,19 +286,21 @@ function historyAndCondition(flow, state) {
   }
   flow.section(CONDITION_TITLE, 18);
   for (const row of state.conditions.filter(
-    (r) => [r.exposure, r.assessment].some(hasText) || r.methods.length,
+    (r) => [r.subject, r.exposure, r.assessment].some(hasText) || r.methods.length,
   )) {
+    const methodHeight = Math.max(22, flow.report.choiceLines(METHODS, flow.width - 124).length * 16 + 6);
     const height =
-      (row.date ? flow.paragraphHeight("Data del rilievo:", displayDate(row.date)) : 0) +
+      flow.paragraphHeight("Data del rilievo:", displayDate(row.date)) +
+      flow.paragraphHeight("Soggetto:", row.subject) +
       flow.paragraphHeight("Esposizione:", row.exposure) +
       flow.paragraphHeight("Valutazione Sintetica:", row.assessment) +
-      (row.methods.length ? 22 : 0);
+      methodHeight;
     flow.ensure(Math.min(height, flow.freshHeight()));
-    flow.paragraph("Data del rilievo:", displayDate(row.date));
-    flow.paragraph("Esposizione:", row.exposure, {
-    });
-    if (row.methods.length) {
-      flow.ensure(22);
+    flow.paragraph("Data del rilievo:", displayDate(row.date), { showEmpty: true });
+    flow.paragraph("Soggetto:", row.subject, { showEmpty: true });
+    flow.paragraph("Esposizione:", row.exposure, { showEmpty: true });
+    {
+      flow.ensure(methodHeight);
       flow.report.text(flow.page, "Metodologia Ispezione:", flow.x, flow.y, {
         bold: true,
       });
@@ -310,9 +312,10 @@ function historyAndCondition(flow, state) {
         flow.y,
         flow.width - 124,
       );
-      flow.y += 22;
+      flow.y += methodHeight;
     }
     flow.paragraph("Valutazione Sintetica:", row.assessment, {
+      showEmpty: true,
     });
     flow.y += 6;
   }
@@ -457,16 +460,14 @@ function priorities(flow, state) {
 }
 async function photographs(flow, state) {
   const photos = allPhotos(state);
-  if (!photos.length) flow.section(PHOTO_TITLE);
   flow.box("Note aggiuntive:", state.inspectionNotes, { minHeight: 60, anchorBottom: true });
   if (!photos.length) return;
-  flow.next();
-  flow.section(PHOTO_TITLE);
   const r = flow.report, gap = 12, width = (BODY_WIDTH - gap) / 2;
   const dated = surveyEntries(state).length > 1;
+  for (const stage of photoGroups(photos)) {
+  const photos = stage.photos;
   const groups = dated ? [...new Set(photos.map(p => p.surveyDate || ""))].map(date =>
     ({ date, photos: photos.filter(p => (p.surveyDate || "") === date) })) : [{ date: "", photos }];
-  let pageIndex = 0;
   for (const group of groups) {
     const top = dated ? 82 : 65;
     const height = (PAGE.bottom - top - gap) / 2;
@@ -481,10 +482,8 @@ async function photographs(flow, state) {
         slots.push({ photo, lines: lines.slice(i, i + continuation), first: false });
     }
     for (let offset = 0; offset < slots.length; offset += 4) {
-      if (pageIndex++) {
-        flow.next();
-        flow.section(PHOTO_TITLE);
-      }
+      flow.next();
+      flow.section(photoTitle(stage));
       if (dated) r.text(flow.page, "Sopralluogo del " + displayDate(group.date), PAGE.margin, 57, { bold: true });
       for (const [slot, item] of slots.slice(offset, offset + 4).entries()) {
         const { photo, lines, first } = item;
@@ -502,6 +501,7 @@ async function photographs(flow, state) {
         lines.forEach((line, i) => r.text(flow.page, line, x, textTop + (i + 1) * TYPE.leading));
       }
     }
+  }
   }
 }
 
@@ -527,7 +527,7 @@ function immediate(report, state) {
     const height = tableHeight +
       (dated ? flow.paragraphHeight("Sopralluogo:", displayDate(row.surveyDate)) : 0) +
       (hasText(row.action)
-        ? flow.paragraphHeight("Azioni condotte in loco:", row.action)
+        ? flow.paragraphHeight("Azioni condotte in loco:", row.action.trimStart())
         : 0) +
       12;
     // Le date differenti non interrompono il flusso. Teniamo insieme una voce
@@ -536,7 +536,7 @@ function immediate(report, state) {
     flow.ensure(keepTogether ? height : 18);
     if (dated) flow.paragraph("Sopralluogo:", displayDate(row.surveyDate), { keepTogether });
     flow.table(headers, [values], weights);
-    flow.paragraph("Azioni condotte in loco:", row.action, { keepTogether });
+    flow.paragraph("Azioni condotte in loco:", row.action?.trimStart(), { keepTogether });
     flow.y += 12;
   });
   flow.box("Note aggiuntive:", state.immediate.notes, {
@@ -547,7 +547,7 @@ function actionPackage(flow, action) {
   const r = flow.report;
   const entries = [
     ["Descrizione:", action.description, 0],
-    ["Azione:", action.action, 1],
+    ["Azione:", action.action?.trimStart(), 1],
     ["Obiettivo:", action.objective, 1],
     ["Operatore:", action.operator, 1],
   ].filter(([, value]) => hasText(value));

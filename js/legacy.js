@@ -13,6 +13,7 @@ import {
   ROLES,
   STATUSES,
 } from "./model.js";
+import { migrateSubjects } from "./subjects.js";
 export async function migrateLegacy(legacy, assets) {
   if (legacy?.version !== 3 || !legacy.values || !legacy.meta)
     throw Error("Formato della bozza precedente non riconosciuto.");
@@ -164,5 +165,6 @@ export async function migrateLegacy(legacy, assets) {
       height: image.naturalHeight,
     });
   }
+  migrateSubjects(out, { ...out, subjects: undefined });
   return applyFixed(out, assets, { initialize: false });
 }

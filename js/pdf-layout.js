@@ -441,38 +441,35 @@ export class Flow {
       ? this.report.width(label, labelSize, boldLabel) + 5
       : 0;
     const leading = Math.max(size, labelSize) * 1.2;
-    const lines = this.report.wrap(
-      value,
-      Math.max(30, this.width - indent - start),
-      size,
-      boldValue,
-    );
-    const height = lines.length * leading + after;
+    const pending = String(value ?? "").normalize("NFC").replace(/\r\n?/g, "\n")
+      .replace(/ {2,}/g, "\t").split("\n");
+    const wrap = text => this.report.wrap(text, Math.max(30, this.width - indent - start), size, boldValue);
+    const height = pending.flatMap(wrap).length * leading + after;
     if (keepTogether && height <= this.freshHeight()) this.ensure(height);
-    let offset = 0;
-    while (offset < lines.length) {
+    let labelledPage = null;
+    while (pending.length) {
       if (this.y + leading > PAGE.bottom) this.next();
-      const count = Math.max(1, Math.floor((PAGE.bottom - this.y) / leading));
-      if (label)
-        this.report.text(this.page, label, this.x + indent, this.y, {
-          size: labelSize,
-          bold: boldLabel,
-        });
-      lines
-        .slice(offset, offset + count)
-        .forEach((line, i) =>
-          this.report.text(
-            this.page,
-            line,
-            this.x + indent + start,
-            this.y + i * leading,
-            { size, color, bold: boldValue },
-          ),
-        );
-      const taken = Math.min(count, lines.length - offset);
-      this.y += taken * leading;
-      offset += taken;
-      if (offset < lines.length) this.next();
+      // Ricalcola le righe con la larghezza della pagina corrente: la mappa
+      // limita soltanto la prima pagina, mai le continuazioni.
+      const lines = wrap(pending[0]);
+      const count = Math.min(lines.length, Math.max(1, Math.floor((PAGE.bottom - this.y) / leading)));
+      if (label && labelledPage !== this.page) {
+        this.report.text(this.page, label, this.x + indent, this.y, { size: labelSize, bold: boldLabel });
+        labelledPage = this.page;
+      }
+      lines.slice(0, count).forEach((line, i) => this.report.text(this.page, line,
+        this.x + indent + start, this.y + i * leading, { size, color, bold: boldValue }));
+      this.y += count * leading;
+      if (count === lines.length) pending.shift();
+      else {
+        let consumed = 0;
+        for (const line of lines.slice(0, count)) {
+          const at = pending[0].indexOf(line, consumed);
+          consumed = (at < 0 ? consumed : at) + line.length;
+          while (/^[ \t]$/.test(pending[0][consumed] || "")) consumed++;
+        }
+        pending[0] = pending[0].slice(consumed);
+      }
     }
     this.y += after;
   }

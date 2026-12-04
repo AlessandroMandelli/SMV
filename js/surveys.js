@@ -1,4 +1,5 @@
 import { uid, localDate, surveyData, immediateRows, diagnosisHasContent } from "./model.js";
+import { photoStage } from "./photo-stages.js";
 
 /** Viste per consultazione/esportazione; registerSurvey crea invece copie indipendenti. */
 export function surveyEntries(state) {
@@ -37,6 +38,7 @@ export function beginSurvey(state, date = localDate(), notes = "") {
     throw Error("Il nuovo sopralluogo non può precedere quello già registrato.");
   registerSurvey(state);
   state.updateBaseline = {
+    subjects: state.subjects.map(row => row.id),
     conditions: state.conditions.map(r => r.id), diagnosis: state.diagnosis.map(r => r.id),
     restorations: state.history.restorations.map(r => r.id),
     maintenance: state.history.maintenance.map(r => r.id),
@@ -73,6 +75,8 @@ export function lockedPath(state, path) {
   if (group === "diagnosis" && key === "actions" && state.diagnosis[index]?.resolvedDate) return true;
   if (!baseline) return false;
   if (group === "general") return true;
+  if (group === "subjects") return wasPresent(baseline, "subjects", state.subjects[index]?.id);
+  if (group === "materialsNotes") return true;
   if (group === "priorities") return wasPresent(baseline, "priorities", state.priorities[index]?.id);
   if (group === "immediate" && index === "records")
     return wasPresent(baseline, "immediate", state.immediate.records[key]?.id);
@@ -96,6 +100,7 @@ export function lockedRemoval(state, { action, key, index, row }) {
       visit.id !== state.survey.id && visit.data.photoIds.includes(photo.id));
   }
   const paths = {
+    "remove-subject": `subjects.${i}.name`,
     "remove-diagnosis": `diagnosis.${i}.area`,
     "remove-condition": `conditions.${i}.exposure`,
     "remove-history": `history.${key}.${i}.action`,
@@ -150,7 +155,7 @@ export function allPhotos(state) {
   const images = photoIndex(state), seen = new Set(), photos = [];
   for (const visit of surveyEntries(state)) {
     for (const photo of photosForSurvey(visit.data, images)) {
-      const key = JSON.stringify([photo.id, photo.caption, photo.insertedDate]);
+      const key = JSON.stringify([photo.id, photo.caption, photo.insertedDate, photoStage(photo)]);
       if (seen.has(key)) continue;
       seen.add(key);
       photos.push({ ...photo, surveyDate: visit.date });

@@ -8,6 +8,7 @@ import {
 import { ROAD_POINTS, ROAD_SIZE, DOCUMENT_MAP_WIDTH, mapAssets } from "./road.js";
 import { zipLibrary } from "./zip.js";
 import { VERSION } from "./config.js";
+import { photoGroups, photoTitle } from "./photo-stages.js";
 
 // Struttura della 3.4.3: paragrafi, sfondi, tabelle e immagini in linea Word.
 // Il documento cresce con il testo e non usa forme VML o caselle sovrapposte.
@@ -20,13 +21,19 @@ const any = (row, keys) => keys.some(key => filled(row[key]));
 const actionFilled = action => Object.entries(action).some(([key, value]) => key !== "id" && filled(value));
 const riskColor = risk => ({ ALTO: "FF0000", MEDIO: "AA8000", BASSO: "138138" })[risk] || "1E3232";
 
+const PARAGRAPH = "<!--new-paragraph-->";
 function run(value, { bold = false, size = 19, color = "1E3232", font = "Arial", position } = {}) {
-  const text = String(value ?? "").normalize("NFC").replace(/\r\n?/g, "\n").replace(/ {2,}/g, "\t").split(/(\n|\t)/).map(part =>
-    part === "\n" ? "<w:br/>" : part === "\t" ? "<w:tab/>" : `<w:t xml:space="preserve">${esc(part)}</w:t>`,
-  ).join("");
-  return `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/><w:color w:val="${color}"/>${bold ? "<w:b/>" : ""}${position === undefined ? "" : `<w:position w:val="${position}"/>`}</w:rPr>${text}</w:r>`;
+  return String(value ?? "").normalize("NFC").replace(/\r\n?/g, "\n").split("\n").map(line => {
+    const text = line.replace(/ {2,}/g, "\t").split(/(\t)/).map(part =>
+      part === "\t" ? "<w:tab/>" : `<w:t xml:space="preserve">${esc(part)}</w:t>`).join("");
+    return `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/><w:color w:val="${color}"/>${bold ? "<w:b/>" : ""}${position === undefined ? "" : `<w:position w:val="${position}"/>`}</w:rPr>${text}</w:r>`;
+  }).join(PARAGRAPH);
 }
 function para(content = "", { keep = false, keepLines = false, after = 90, before = 0, align = "left", shade, bullet = -1, style, separator = false, line, exactLine = false, indent = 0, tabs = [] } = {}) {
+  if (content.includes(PARAGRAPH)) return content.split(PARAGRAPH).map((part, index, parts) => para(part, {
+    keep: keep || (keepLines && index < parts.length - 1), keepLines, after: index < parts.length - 1 ? 0 : after,
+    before: index ? 0 : before, align, shade, bullet, style, separator, line, exactLine, indent, tabs,
+  })).join("");
   const imageHeight = content.match(/<wp:extent[^>]*cy="(\d+)"/);
   const spacing = imageHeight ? `w:line="${Math.ceil(Number(imageHeight[1]) / 635 + 40)}" w:lineRule="atLeast"` : line ? `w:line="${Math.round(line * 20)}" w:lineRule="${exactLine ? "exact" : "atLeast"}"` : 'w:line="228" w:lineRule="auto"';
   const stops = tabs.length ? `<w:tabs>${tabs.map(tab => `<w:tab w:val="${tab.align}" w:pos="${tab.position}"/>`).join("")}</w:tabs>` : "";
@@ -45,11 +52,11 @@ function scaled(weights, total = WIDTH) {
   widths[widths.length - 1] += total - widths.reduce((a, b) => a + b, 0);
   return widths;
 }
-function table(rows, widths, { border = true, headers = false, stripe = headers, keepRows = true, padding = 70, shade, borderColor = "D9DDDD", minHeight = 0, bottom = false } = {}) {
+function table(rows, widths, { border = true, headers = false, stripe = headers, keepRows = true, padding = 70, shade, borderColor = "D9DDDD", minHeight = 0, bottom = false, mapFloat = false } = {}) {
   const borders = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(side =>
     `<w:${side} w:val="${border ? "single" : "nil"}" w:sz="4" w:color="${borderColor}"/>`,
   ).join("");
-  const position = bottom ? '<w:tblpPr w:horzAnchor="margin" w:vertAnchor="margin" w:tblpX="0" w:tblpYSpec="bottom" w:topFromText="120" w:bottomFromText="0" w:leftFromText="0" w:rightFromText="0"/><w:tblOverlap w:val="never"/>' : "";
+  const position = mapFloat ? '<w:tblpPr w:horzAnchor="margin" w:vertAnchor="margin" w:tblpX="8000" w:tblpY="0" w:leftFromText="576" w:rightFromText="0" w:topFromText="0" w:bottomFromText="0"/><w:tblOverlap w:val="never"/>' : bottom ? '<w:tblpPr w:horzAnchor="margin" w:vertAnchor="margin" w:tblpX="0" w:tblpYSpec="bottom" w:topFromText="120" w:bottomFromText="0" w:leftFromText="0" w:rightFromText="0"/><w:tblOverlap w:val="never"/>' : "";
   const body = rows.map((row, index) => {
     let column = 0;
     const cells = row.map(value => {
@@ -147,12 +154,14 @@ export async function makeDocx(state, assets) {
   }
   let left = heading("SCHEDA DI ISPEZIONE PERIODICA", g.date, true) + band("1. IDENTIFICAZIONE DEL BENE");
   for (const [title, value, key] of [["Oggetto:", g.object, "object"], ["Cronologia:", g.chronology], ["Autore:", g.author], ["Quota s.l.m.:", measureText(g.altitude)], ["Distanza Santuario:", measureText(g.distance)], ["Complesso:", g.complex], ["Ente Proprietario:", g.owner]]) left += label(title, value, { always: true, boldValue: isGeneralBold(state, key) });
-  left += band("2. SOGGETTO E DATI TECNICO-DIMENSIONALI") + label("Soggetto:", g.subject, { always: true });
-  left += label("Dimensioni:", `H: ${measureText(g.height)}\t\tL: ${measureText(g.width)}\t\tP: ${measureText(g.depth)}`, { always: true });
-  left += label("Materie e Tecniche:", g.materials, { always: true });
+  left += band("2. SOGGETTO E DATI TECNICO-DIMENSIONALI") + label("Soggetto:", "", { always: true, keep: true }) + para(run(g.subject));
+  left += blank() + label("Dimensioni:", `H: ${measureText(g.height)}\t\tL: ${measureText(g.width)}\t\tP: ${measureText(g.depth)}`, { always: true });
+  left += blank() + label("Materie e Tecniche:", "", { always: true, keep: true }) + para(run(g.materials));
   // Titolo e bordo superiore restano fermi: la mappa cresce ai lati e in basso.
-  const right = table([[para(run("LOCALIZZAZIONE BENE", { bold: true, size: 22, color: "005B60" }), { align: "center", after: 120 }) + para(image(map, DOCUMENT_MAP_WIDTH, DOCUMENT_MAP_WIDTH * ROAD_SIZE.height / ROAD_SIZE.width, "Planimetria del bene selezionato"), { align: "center", after: 0 })]], [6688], { borderColor: "005B60", shade: "F8FAF9", padding: 80, minHeight: 10000 });
-  let body = table([[left, "", right]], [7424, 576, 6688], { border: false, padding: 0, keepRows: false });
+  const right = table([[para(run("LOCALIZZAZIONE BENE", { bold: true, size: 22, color: "005B60" }), { align: "center", after: 120 }) + para(image(map, DOCUMENT_MAP_WIDTH, DOCUMENT_MAP_WIDTH * ROAD_SIZE.height / ROAD_SIZE.width, "Planimetria del bene selezionato"), { align: "center", after: 0 })]], [6688], { borderColor: "005B60", shade: "F8FAF9", padding: 80, minHeight: 10000, mapFloat: true });
+  // La mappa limita il testo soltanto sulla pagina in cui è ancorata. Il corpo
+  // rimane nel flusso principale Word e prosegue poi a tutta larghezza.
+  let body = right + left;
   body += pageBreak() + band("3. STORICO MANUTENTIVO");
   for (const [key, title] of [["restorations", "Interventi di RESTAURO precedenti"], ["maintenance", "Interventi di MANUTENZIONE precedenti"]]) {
     const rows = state.history[key].filter(row => any(row, ["date", "action"]));
@@ -165,11 +174,13 @@ export async function makeDocx(state, assets) {
     }
   }
   body += band("4. STATO CONSERVATIVO ATTUALE");
-  for (const row of state.conditions.filter(row => any(row, ["exposure", "assessment"]) || row.methods.length)) {
-    body += label("Data del rilievo:", displayDate(row.date), { keep: true });
-    body += label("Esposizione:", row.exposure);
-    if (row.methods.length) body += para(run("Metodologia Ispezione: ", { bold: true }) + choices(METHODS, row.methods));
-    body += label("Valutazione Sintetica:", row.assessment) + blank();
+  for (const row of state.conditions.filter(row => any(row, ["subject", "exposure", "assessment"]) || row.methods.length)) {
+    const content = label("Data del rilievo:", displayDate(row.date), { always: true, keep: true, keepLines: true }) +
+      label("Soggetto:", row.subject, { always: true, keep: true, keepLines: true }) +
+      label("Esposizione:", row.exposure, { always: true, keep: true, keepLines: true }) +
+      para(run("Metodologia Ispezione: ", { bold: true }) + choices(METHODS, row.methods), { keep: true, keepLines: true }) +
+      label("Valutazione Sintetica:", row.assessment, { always: true, keepLines: true });
+    body += table([[content]], [WIDTH], { border: false, padding: 0 }) + blank();
   }
   body += band("5. DIAGNOSTICA DEL DEGRADO E PRIORITÀ DI INTERVENTO");
   body += dataTable(["ID", "Macro-Area", "Elemento", "Patologia Riscontrata", "Cause Principali", "Livello di Rischio", "Data del rilievo", "Risolto in data"], state.diagnosis.filter(diagnosisHasContent).map(row => [row.reference, row.area, row.element, row.pathology, row.causes, row.risk, displayDate(row.detectedDate), displayDate(row.resolvedDate)]), [700, 1700, 1700, 3100, 2700, 1500, 1500, 1500]);
@@ -187,11 +198,12 @@ export async function makeDocx(state, assets) {
   const photos = allPhotos(state);
   // Il paragrafo di separazione è già incluso nella fascia precedente.
   // Le note generali dell'ispezione restano nel riquadro a fondo pagina.
-  if (!photos.length) body += band("6. ATLANTE FOTOGRAFICO", false);
   body += note(state.inspectionNotes);
+  for (const stage of photoGroups(photos)) {
+  const photos = stage.photos;
   for (let offset = 0; offset < photos.length; offset += 4) {
     body += pageBreak();
-    const rows = [[{ content: band("6. ATLANTE FOTOGRAFICO"), span: 2, shade: "FFFFFF" }]];
+    const rows = [[{ content: band(photoTitle(stage)), span: 2, shade: "FFFFFF" }]];
     const cells = [];
     for (const photo of photos.slice(offset, offset + 4)) {
       const extension = photo.data.startsWith("data:image/png") ? "png" : "jpg";
@@ -203,6 +215,7 @@ export async function makeDocx(state, assets) {
     while (cells.length % 2) cells.push(blank());
     for (let index = 0; index < cells.length; index += 2) rows.push(cells.slice(index, index + 2));
     body += table(rows, [WIDTH / 2, WIDTH / 2], { border: false, headers: true, stripe: false, padding: 90 });
+  }
   }
   const sectionProperties = () => `<w:sectPr><w:footerReference w:type="default" r:id="footerDefault"/><w:type w:val="nextPage"/><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/><w:pgMar w:top="576" w:right="576" w:bottom="1120" w:left="576" w:header="180" w:footer="179"/></w:sectPr>`;
   const sectionBreak = () => `<w:p><w:pPr>${sectionProperties()}</w:pPr></w:p>`;
