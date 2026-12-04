@@ -1,4 +1,4 @@
-/* Schede Restauro 3.6.30 — generato dai sorgenti modulari in js/. */
+/* Schede Restauro 3.6.31 — generato dai sorgenti modulari in js/. */
 (() => {
   // js/road.js
   var ROAD_SIZE = { width: 553, height: 949 };
@@ -1579,7 +1579,7 @@
   }
 
   // js/config.js
-  var VERSION = "3.6.30";
+  var VERSION = "3.6.31";
   var PWA_URL = "https://alessandromandelli.github.io/SMV/";
 
   // js/document-text.js
@@ -2052,10 +2052,16 @@
         if (offset < lines.length) this.next();
       }
     }
-    table(headers, rows, proportions, { riskColumn = -1, rowFill = null } = {}) {
-      if (!rows.length) return;
+    table(headers, rows, proportions, { riskColumn = -1, rowFill = null, sectionTitle = "" } = {}) {
+      if (!rows.length) {
+        if (sectionTitle) this.section(sectionTitle);
+        return;
+      }
       const columns = headers.map((_, i) => i).filter((i) => rows.some((row) => hasText(row[i])));
-      if (!columns.length) return;
+      if (!columns.length) {
+        if (sectionTitle) this.section(sectionTitle);
+        return;
+      }
       headers = columns.map((i) => headers[i]);
       rows = rows.map((row) => columns.map((i) => row[i]));
       proportions = columns.map((i) => proportions[i]);
@@ -2064,7 +2070,6 @@
       const isBold = (value, i) => i === resolutionColumn && hasText(value);
       const total = proportions.reduce((a, b) => a + b, 0);
       const widths = proportions.map((w) => w / total * this.width);
-      this.report.beginTable(headers, widths);
       const xs = [this.x];
       widths.forEach((w) => xs.push(xs.at(-1) + w));
       const headerHeight = Math.max(
@@ -2091,7 +2096,12 @@
         this.y += headerHeight;
       };
       const firstRowHeight = Math.max(...rows[0].map((value, i) => this.report.wrap(value, widths[i] - 8, TYPE.body, isBold(value, i)).length)) * TYPE.leading + 8;
-      this.ensure(headerHeight + Math.min(firstRowHeight, this.freshHeight() - headerHeight));
+      if (sectionTitle) this.section(
+        sectionTitle,
+        headerHeight + Math.min(firstRowHeight, this.freshHeight() - 32 - headerHeight)
+      );
+      else this.ensure(headerHeight + Math.min(firstRowHeight, this.freshHeight() - headerHeight));
+      this.report.beginTable(headers, widths);
       header();
       const next = () => {
         this.next();
@@ -2104,7 +2114,7 @@
         const lineCount = Math.max(...cells.map((c) => c.length));
         const whole = lineCount * TYPE.leading + 8;
         const fullCapacity = this.freshHeight() - headerHeight;
-        if (this.y + whole > PAGE.bottom && whole <= fullCapacity) next();
+        if ((index > 0 || !sectionTitle) && this.y + whole > PAGE.bottom && whole <= fullCapacity) next();
         let offset = 0;
         while (offset < lineCount) {
           if (this.y + TYPE.leading + 8 > PAGE.bottom) next();
@@ -2424,16 +2434,8 @@
       displayDate(r.resolvedDate)
     ]);
     const weights = [50, 115, 115, 210, 190, 105, 100, 100];
-    const total = weights.reduce((a, b) => a + b, 0);
-    const firstHeight = rows.length ? Math.max(
-      ...rows[0].map(
-        (value, i) => flow.report.wrap(value, weights[i] / total * flow.width - 8).length
-      )
-    ) * TYPE.leading + 8 : 0;
-    flow.section(
-      DIAGNOSIS_TITLE,
-      rows.length ? 32 + Math.min(firstHeight, flow.freshHeight() - 64) : 0
-    );
+    if (flow.y - PAGE.margin > flow.freshHeight() * 2 / 3) flow.next();
+    else if (flow.y > PAGE.margin) flow.y += TYPE.leading;
     flow.table(
       [
         "ID",
@@ -2447,7 +2449,7 @@
       ],
       rows,
       weights,
-      { riskColumn: 5 }
+      { riskColumn: 5, sectionTitle: DIAGNOSIS_TITLE }
     );
   }
   function priorities(flow, state2) {
@@ -3150,7 +3152,7 @@
         [[row.reference, row.area, row.element, row.pathology, row.causes, displayDate(row.date || state2.immediate.executedDate)]],
         [700, 2700, 2700, 3860, 3100, 1900]
       );
-      content2 += label("Azioni condotte in loco:", row.action);
+      if (filled(row.action)) content2 += para(run("Azioni condotte in loco:", { bold: true }), { keep: true }) + para(run(row.action.trimStart()), { align: "left" });
       body += table([[content2]], [WIDTH], { border: false, padding: 0 }) + blank();
     }
     body += note(state2.immediate.notes, 1600);

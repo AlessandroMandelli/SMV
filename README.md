@@ -1,6 +1,12 @@
-# Schede Restauro 3.6.30
+# Schede Restauro 3.6.31
 
 PWA per il Sacro Monte di Varese, utilizzabile offline su desktop e telefono. Esporta PDF, Word modificabile e JSON. Lo ZIP contiene il sito già compilato, pronto per GitHub Pages senza npm o un server applicativo.
+
+## Novità della revisione 3.6.31
+
+- Nel PDF un paragrafo separa la sezione 5 dalla sezione precedente quando condividono la pagina. Se il contenuto precedente supera due terzi dell'area utile della pagina, la sezione 5 inizia nella pagina successiva.
+- Il titolo della sezione 5 resta insieme alle intestazioni e all'inizio della tabella. La decisione del cambio pagina usa le dimensioni effettive delle colonne stampate, anche quando alcune colonne vuote sono omesse. Le righe più lunghe di una pagina possono continuare, iniziando sotto il titolo.
+- Nel Word il testo di Azioni condotte in loco inizia sempre nel paragrafo successivo all'etichetta, al margine sinistro, compresa la prima azione. Si conservano paragrafi nativi ed elenchi con trattini.
 
 ## Novità della revisione 3.6.30
 
