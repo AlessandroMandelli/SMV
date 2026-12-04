@@ -64,7 +64,7 @@ export function historyPage(data, section, images = new Map(), previousVisits = 
     case "photos": {
       const photos = photosForSurvey(data, images);
       return photos.length ? photoGroups(photos).map(stage => `<h3>${escape(photoTitle(stage))}</h3><div class="photo-grid">${stage.photos.map(photo =>
-        `<article><img loading="lazy" src="${escape(photo.data)}" alt="Fotografia del sopralluogo"><p>Inserita il ${content(displayDate(photo.insertedDate || photo.surveyDate))}</p><p>${content(photo.caption)}</p></article>`).join("")}</div>`).join("") : "<p>Nessuna fotografia inserita.</p>";
+        `<article><img loading="lazy" src="${escape(photo.data)}" alt="Fotografia del sopralluogo">${photo.caption?.trim() ? `<p>${escape(photo.caption)}</p>` : ""}</article>`).join("")}</div>`).join("") : "<p>Nessuna fotografia inserita.</p>";
     }
     case "immediate": {
       const references = new Map(data.diagnosis.map(row => [row.id, row.reference]));

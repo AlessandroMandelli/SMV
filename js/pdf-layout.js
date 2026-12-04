@@ -371,6 +371,30 @@ export class PdfReport {
   }
 }
 
+/** Pagine e frammenti di righe, usati sia per la scelta del punto di inizio
+ * sia per la stampa: le righe della tabella si contano per record. */
+function tablePages(lineCounts, top, headerHeight, keepFirstWithSection) {
+  const pages = [[]], fullCapacity = PAGE.bottom - PAGE.margin - headerHeight;
+  let y = top + headerHeight;
+  const next = () => { pages.push([]); y = PAGE.margin + headerHeight; };
+  lineCounts.forEach((lines, index) => {
+    const whole = lines * TYPE.leading + 8;
+    if ((index > 0 || !keepFirstWithSection) && y + whole > PAGE.bottom && whole <= fullCapacity) next();
+    let offset = 0;
+    while (offset < lines) {
+      if (y + TYPE.leading + 8 > PAGE.bottom) next();
+      const count = Math.min(lines - offset,
+        Math.max(1, Math.floor((PAGE.bottom - y - 8) / TYPE.leading)));
+      const height = count * TYPE.leading + 8;
+      pages.at(-1).push({ index, offset, count, height });
+      y += height;
+      offset += count;
+      if (offset < lines) next();
+    }
+  });
+  return pages;
+}
+
 /** Cursore di impaginazione: ogni blocco prosegue prima delle sezioni seguenti. */
 export class Flow {
   constructor(report, kind = "inspection", meta = {}, region = {}) {
@@ -520,7 +544,7 @@ export class Flow {
       if (offset < lines.length) this.next();
     }
   }
-  table(headers, rows, proportions, { riskColumn = -1, rowFill = null, sectionTitle = "" } = {}) {
+  table(headers, rows, proportions, { riskColumn = -1, rowFill = null, sectionTitle = "", balancePageRows = false } = {}) {
     if (!rows.length) {
       if (sectionTitle) this.section(sectionTitle);
       return;
@@ -566,38 +590,30 @@ export class Flow {
       );
       this.y += headerHeight;
     };
-    const firstRowHeight = Math.max(...rows[0].map((value, i) =>
-      this.report.wrap(value, widths[i] - 8, TYPE.body, isBold(value, i)).length)) * TYPE.leading + 8;
+    const cells = rows.map(row => row.map((value, i) =>
+      this.report.wrap(value, widths[i] - 8, TYPE.body, isBold(value, i))));
+    const lineCounts = cells.map(row => Math.max(...row.map(lines => lines.length)));
+    const firstRowHeight = lineCounts[0] * TYPE.leading + 8;
+    const titleHeight = sectionTitle ? 32 : 0;
+    const firstPageHeight = headerHeight +
+      Math.min(firstRowHeight, this.freshHeight() - titleHeight - headerHeight);
     // Misura titolo, intestazioni e prima riga con le stesse colonne effettive
     // della tabella, così nessun cambio pagina può lasciare il titolo da solo.
-    if (sectionTitle) this.section(sectionTitle,
-      headerHeight + Math.min(firstRowHeight, this.freshHeight() - 32 - headerHeight));
-    else this.ensure(headerHeight + Math.min(firstRowHeight, this.freshHeight() - headerHeight));
-    this.report.beginTable(headers, widths);
-    header();
-    const next = () => {
+    this.ensure(titleHeight + firstPageHeight);
+    let pages = tablePages(lineCounts, this.y + titleHeight, headerHeight, !!sectionTitle);
+    const rowCount = page => new Set(page.map(fragment => fragment.index)).size;
+    if (balancePageRows && this.y > PAGE.margin && pages.length > 1 && rowCount(pages[1]) > rowCount(pages[0])) {
       this.next();
+      pages = tablePages(lineCounts, this.y + titleHeight, headerHeight, !!sectionTitle);
+    }
+    if (sectionTitle) this.section(sectionTitle, firstPageHeight);
+    this.report.beginTable(headers, widths);
+    pages.forEach((fragments, pageIndex) => {
+      if (pageIndex) this.next();
       header();
-    };
-    rows.forEach((row, index) => {
-      const cells = row.map((value, i) =>
-        this.report.wrap(value, widths[i] - 8, TYPE.body, isBold(value, i)),
-      );
-      const lineCount = Math.max(...cells.map((c) => c.length));
-      const whole = lineCount * TYPE.leading + 8;
-      const fullCapacity = this.freshHeight() - headerHeight;
-      // Una prima riga più alta dello spazio disponibile sotto il titolo
-      // continua nella pagina seguente, iniziando comunque accanto al titolo.
-      if ((index > 0 || !sectionTitle) && this.y + whole > PAGE.bottom && whole <= fullCapacity) next();
-      let offset = 0;
-      while (offset < lineCount) {
-        if (this.y + TYPE.leading + 8 > PAGE.bottom) next();
-        const count = Math.min(
-          lineCount - offset,
-          Math.max(1, Math.floor((PAGE.bottom - this.y - 8) / TYPE.leading)),
-        );
-        const height = count * TYPE.leading + 8;
-        cells.forEach((lines, i) => {
+      fragments.forEach(({ index, offset, count, height }) => {
+        const row = rows[index];
+        cells[index].forEach((lines, i) => {
           this.report.rect(this.page, xs[i], this.y, widths[i], height, {
             fill: rowFill || (index % 2 ? COLORS.alternate : "#ffffff"),
             border: COLORS.border,
@@ -620,9 +636,7 @@ export class Flow {
             );
         });
         this.y += height;
-        offset += count;
-        if (offset < lineCount) next();
-      }
+      });
     });
     this.report.endTable();
     this.y += 12;

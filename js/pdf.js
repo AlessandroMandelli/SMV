@@ -344,7 +344,7 @@ function diagnostics(flow, state) {
   // La sezione precedente può occupare al massimo due terzi dell'area utile.
   // Il paragrafo separatore serve solo quando le sezioni condividono la pagina.
   if (flow.y - PAGE.margin > flow.freshHeight() * 2 / 3) flow.next();
-  else if (flow.y > PAGE.margin) flow.y += TYPE.leading;
+  else if (flow.y > PAGE.margin) flow.y += TYPE.leading * 2;
   flow.table(
     [
       "ID",
@@ -358,7 +358,7 @@ function diagnostics(flow, state) {
     ],
     rows,
     weights,
-    { riskColumn: 5, sectionTitle: DIAGNOSIS_TITLE },
+    { riskColumn: 5, sectionTitle: DIAGNOSIS_TITLE, balancePageRows: true },
   );
 }
 function priorities(flow, state) {
@@ -492,9 +492,7 @@ async function photographs(flow, state) {
             y + (imageHeight - image.height * scale) / 2, image.width * scale, image.height * scale);
           textTop = y + imageHeight + 5;
         }
-        const date = displayDate(photo.insertedDate || photo.surveyDate);
-        if (hasText(date)) r.text(flow.page, (first ? "Inserita il " : "Didascalia (segue) · ") + date, x, textTop);
-        lines.forEach((line, i) => r.text(flow.page, line, x, textTop + (i + 1) * TYPE.leading));
+        lines.forEach((line, i) => r.text(flow.page, line, x, textTop + i * TYPE.leading));
       }
     }
   }

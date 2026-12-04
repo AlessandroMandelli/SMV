@@ -261,9 +261,7 @@ export async function makeDocx(state, assets) {
       const extension = photo.data.startsWith("data:image/png") ? "png" : "jpg";
       const id = addImage(photo.data.split(",")[1], extension, true);
       const scale = Math.min(345 / photo.width, 185 / photo.height);
-      const inserted = displayDate(photo.insertedDate || photo.surveyDate), surveyed = displayDate(photo.surveyDate);
-      const dates = (filled(inserted) ? run("Inserita il ", { bold: true }) + run(inserted) : "") + (visits.length > 1 && filled(surveyed) ? run("\tSopralluogo del ", { bold: true }) + run(surveyed) : "");
-      cells.push(para(image(id, photo.width * scale, photo.height * scale, "Fotografia del bene"), { align: "center", after: 40 }) + (dates ? para(dates, { after: 40 }) : "") + (filled(photo.caption) ? para(run(photo.caption), { after: 80 }) : ""));
+      cells.push(para(image(id, photo.width * scale, photo.height * scale, "Fotografia del bene"), { align: "center", after: 40 }) + (filled(photo.caption) ? para(run(photo.caption), { after: 80 }) : ""));
     }
     while (cells.length % 2) cells.push(blank());
     for (let index = 0; index < cells.length; index += 2) rows.push(cells.slice(index, index + 2));
