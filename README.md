@@ -1,6 +1,15 @@
-# Schede Restauro 3.6.27
+# Schede Restauro 3.6.28
 
 PWA per il Sacro Monte di Varese, utilizzabile offline su desktop e telefono. Esporta PDF, Word modificabile e JSON. Lo ZIP contiene il sito già compilato, pronto per GitHub Pages senza npm o un server applicativo.
+
+## Novità della revisione 3.6.28
+
+- Nell'app i box dei soggetti non ripetono l'etichetta Soggetto. Restano i due gruppi Superfici interne e Superfici esterne, i campi inizialmente vuoti e i pulsanti +/−.
+- Materie e tecniche usa intestazioni superiori e box nelle righe, compreso il soggetto ereditato. Le etichette delle colonne non si ripetono dentro le celle. Lo stesso vale per tutti i campi della tabella diagnostica 5. Le intestazioni restano visibili anche su telefono, con scorrimento orizzontale della sola tabella.
+- La localizzazione Word è un unico riquadro di stampa ancorato al primo paragrafo e posizionato rispetto alla prima pagina, con testo a sinistra. Titolo, mappa e bordo restano insieme. Il testo che continua nelle pagine successive conserva tutta la larghezza utile.
+- Nel Word le azioni preventive iniziano sulla stessa riga di Azione:, con trattini letterali e allineamento delle righe successive alla prima azione. Non usano elenchi puntati automatici. Sono conservati i paragrafi nativi, senza interruzioni manuali di riga.
+- Nel PDF Azioni condotte in loco rimane sopra il proprio testo, che inizia nella riga sottostante al margine sinistro. Questa impostazione sostituisce quella della 3.6.27 per il solo registro degli interventi.
+- Conservati modello JSON, dati anagrafici, collegamenti dei soggetti, storico, tre atlanti fotografici, footer, esportazione ZIP e compressione delle fotografie. Nessuna scheda compilata o fotografia di prova è inclusa nel pacchetto.
 
 ## Novità della revisione 3.6.27
 
@@ -83,7 +92,7 @@ Conservati i checkbox separati di Grotta e VI Cappella, le altre coordinate, il 
 
 ## Pubblicazione
 
-Estrai lo ZIP e carica tutti i file e le cartelle nella radice della repository, sostituendo quelli della versione precedente. `index.html`, `styles.css`, `app.bundle.js`, `sw.js` e `manifest.webmanifest` devono trovarsi accanto alle cartelle `assets`, `js`, `vendor` e `tools`. Non caricare lo ZIP senza estrarlo. Se presente nella vecchia versione, elimina anche `assets/home-landscape.png`, che non è più utilizzato. Attendi il completamento di GitHub Pages. La cache 3.6.27 sostituisce quella precedente senza cancellare la bozza; una scheda in compilazione non viene ricaricata forzatamente. Dalla 3.6.23 puoi applicare il nuovo codice con Opzioni, Cerca aggiornamenti.
+Estrai lo ZIP e carica tutti i file e le cartelle nella radice della repository, sostituendo quelli della versione precedente. `index.html`, `styles.css`, `app.bundle.js`, `sw.js` e `manifest.webmanifest` devono trovarsi accanto alle cartelle `assets`, `js`, `vendor` e `tools`. Non caricare lo ZIP senza estrarlo. Se presente nella vecchia versione, elimina anche `assets/home-landscape.png`, che non è più utilizzato. Attendi il completamento di GitHub Pages. La cache 3.6.28 sostituisce quella precedente senza cancellare la bozza; una scheda in compilazione non viene ricaricata forzatamente. Dalla 3.6.23 puoi applicare il nuovo codice con Opzioni, Cerca aggiornamenti.
 
 Per il primo passaggio dalla 3.6.22, che non contiene il nuovo pulsante, ricarica l'app con connessione, attendi il controllo iniziale e ricaricala di nuovo se mostra ancora la versione precedente. Dalla 3.6.23 in poi puoi usare Cerca aggiornamenti. La ricerca riguarda il percorso da cui hai aperto l'app, anche se la repository ha un nome diverso da SMV.
 

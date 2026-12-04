@@ -1,4 +1,4 @@
-/* Schede Restauro 3.6.27 — generato dai sorgenti modulari in js/. */
+/* Schede Restauro 3.6.28 — generato dai sorgenti modulari in js/. */
 (() => {
   // js/road.js
   var ROAD_SIZE = { width: 553, height: 949 };
@@ -1587,7 +1587,7 @@
   }
 
   // js/config.js
-  var VERSION = "3.6.27";
+  var VERSION = "3.6.28";
   var PWA_URL = "https://alessandromandelli.github.io/SMV/";
 
   // js/pdf-layout.js
@@ -2586,6 +2586,7 @@
     flow.section(IMMEDIATE_TITLE, rows.length ? 20 : 0);
     rows.forEach((row) => {
       var _a;
+      const action = ((_a = row.action) == null ? void 0 : _a.trimStart()) || "";
       const headers = ["ID", "Macro-Area", "Elemento", "Patologia", "Cause principali", "Eseguito in data"];
       const values = [
         row.reference,
@@ -2599,12 +2600,16 @@
       const total = weights.reduce((sum, width) => sum + width, 0);
       const widths = weights.map((width) => width / total * flow.width - 8);
       const tableHeight = Math.max(20, ...headers.map((text, i) => report.wrap(text, widths[i], 9.5, true).length * 11.4 + 8)) + Math.max(...values.map((text, i) => report.wrap(text, widths[i]).length)) * TYPE.leading + 20;
-      const height = tableHeight + (dated ? flow.paragraphHeight("Sopralluogo:", displayDate(row.surveyDate)) : 0) + (hasText(row.action) ? flow.paragraphHeight("Azioni condotte in loco:", row.action.trimStart()) : 0) + 12;
+      const height = tableHeight + (dated ? flow.paragraphHeight("Sopralluogo:", displayDate(row.surveyDate)) : 0) + (hasText(action) ? TYPE.leading + flow.paragraphHeight("", action) : 0) + 12;
       const keepTogether = height <= flow.freshHeight();
       flow.ensure(keepTogether ? height : 18);
       if (dated) flow.paragraph("Sopralluogo:", displayDate(row.surveyDate), { keepTogether });
       flow.table(headers, [values], weights);
-      flow.paragraph("Azioni condotte in loco:", (_a = row.action) == null ? void 0 : _a.trimStart(), { keepTogether });
+      if (hasText(action)) {
+        flow.ensure(TYPE.leading * 2);
+        flow.paragraph("Azioni condotte in loco:", "", { showEmpty: true, after: 0 });
+        flow.paragraph("", action, { keepTogether: false });
+      }
       flow.y += 12;
     });
     flow.box("Note aggiuntive:", state2.immediate.notes, {
@@ -2839,7 +2844,7 @@
       return `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/><w:color w:val="${color}"/>${bold ? "<w:b/>" : ""}${position === void 0 ? "" : `<w:position w:val="${position}"/>`}</w:rPr>${text}</w:r>`;
     }).join(PARAGRAPH);
   }
-  function para(content2 = "", { keep = false, keepLines = false, after = 90, before = 0, align = "left", shade, bullet = -1, style, separator = false, line, exactLine = false, indent = 0, tabs = [] } = {}) {
+  function para(content2 = "", { keep = false, keepLines = false, after = 90, before = 0, align = "left", shade, bullet = -1, style, separator = false, line, exactLine = false, indent = 0, hanging = 0, tabs = [] } = {}) {
     if (content2.includes(PARAGRAPH)) return content2.split(PARAGRAPH).map((part, index, parts) => para(part, {
       keep: keep || keepLines && index < parts.length - 1,
       keepLines,
@@ -2853,17 +2858,32 @@
       line,
       exactLine,
       indent,
+      hanging,
       tabs
     })).join("");
     const imageHeight = content2.match(/<wp:extent[^>]*cy="(\d+)"/);
     const spacing = imageHeight ? `w:line="${Math.ceil(Number(imageHeight[1]) / 635 + 40)}" w:lineRule="atLeast"` : line ? `w:line="${Math.round(line * 20)}" w:lineRule="${exactLine ? "exact" : "atLeast"}"` : 'w:line="228" w:lineRule="auto"';
     const stops = tabs.length ? `<w:tabs>${tabs.map((tab) => `<w:tab w:val="${tab.align}" w:pos="${tab.position}"/>`).join("")}</w:tabs>` : "";
-    return `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}${keep ? "<w:keepNext/>" : ""}${keepLines ? "<w:keepLines/>" : ""}${indent ? `<w:ind w:left="${indent}"/>` : ""}${stops}<w:widowControl/><w:spacing w:before="${before}" w:after="${after}" ${spacing}/><w:jc w:val="${align}"/>${separator ? '<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="0" w:color="FFFFFF"/></w:pBdr>' : ""}${shade ? `<w:shd w:fill="${shade}"/>` : ""}${bullet >= 0 ? `<w:numPr><w:ilvl w:val="${bullet}"/><w:numId w:val="1"/></w:numPr>` : ""}</w:pPr>${content2}</w:p>`;
+    return `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}${keep ? "<w:keepNext/>" : ""}${keepLines ? "<w:keepLines/>" : ""}${indent || hanging ? `<w:ind w:left="${indent}"${hanging ? ` w:hanging="${hanging}"` : ""}/>` : ""}${stops}<w:widowControl/><w:spacing w:before="${before}" w:after="${after}" ${spacing}/><w:jc w:val="${align}"/>${separator ? '<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="0" w:color="FFFFFF"/></w:pBdr>' : ""}${shade ? `<w:shd w:fill="${shade}"/>` : ""}${bullet >= 0 ? `<w:numPr><w:ilvl w:val="${bullet}"/><w:numId w:val="1"/></w:numPr>` : ""}</w:pPr>${content2}</w:p>`;
   }
   var blank = () => para("", { after: 0 });
   var pageBreak = () => '<w:p><w:pPr><w:pageBreakBefore/><w:keepNext/><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr></w:p>';
   function label(title, value, { always = false, boldValue = false, valueSize = 19, ...options } = {}) {
     return always || filled(value) ? para(run(title, { bold: true }) + run(" " + (value ?? ""), { bold: boldValue, size: valueSize }), options) : "";
+  }
+  function hyphenActions(value) {
+    const labelIndent = 1440, labelSpan = 822, textIndent = labelIndent + labelSpan;
+    const lines = String(value).replace(/\r\n?/g, "\n").trim().split("\n");
+    return lines.map((line, index) => {
+      const text = line.trim() ? "- " + line.trim().replace(/^[-–—−•◦●]\s*/, "") : "";
+      const content2 = index === 0 ? run("Azione:", { bold: true, size: 20 }) + run("	" + text) : run(text);
+      return para(content2, {
+        indent: textIndent,
+        hanging: index === 0 ? labelSpan : 0,
+        tabs: [{ align: "left", position: textIndent }],
+        after: index === lines.length - 1 ? 90 : 0
+      });
+    }).join("");
   }
   var band = (title, keep = true) => para(run(title, { bold: true, size: 20, color: "FFFFFF" }), { before: 100, after: 0, shade: "005B60", keep, separator: true, line: 18 }) + `<w:p><w:pPr>${keep ? "<w:keepNext/>" : ""}<w:spacing w:before="0" w:after="0" w:line="120" w:lineRule="exact"/></w:pPr></w:p>`;
   var choices = (options, selected) => options.map((option) => run((Array.isArray(selected) ? selected.includes(option) : selected === option) ? "\u2611 " : "\u2610 ", { font: "DejaVu Sans" }) + run(option)).join(run("	"));
@@ -2873,11 +2893,11 @@
     widths[widths.length - 1] += total - widths.reduce((a, b) => a + b, 0);
     return widths;
   }
-  function table(rows, widths, { border = true, headers = false, stripe = headers, keepRows = true, padding = 70, shade, borderColor = "D9DDDD", minHeight = 0, bottom = false, mapFloat = false } = {}) {
+  function table(rows, widths, { border = true, headers = false, stripe = headers, keepRows = true, padding = 70, shade, borderColor = "D9DDDD", minHeight = 0, bottom = false } = {}) {
     const borders = ["top", "left", "bottom", "right", "insideH", "insideV"].map(
       (side) => `<w:${side} w:val="${border ? "single" : "nil"}" w:sz="4" w:color="${borderColor}"/>`
     ).join("");
-    const position = mapFloat ? '<w:tblpPr w:horzAnchor="margin" w:vertAnchor="margin" w:tblpX="8000" w:tblpY="0" w:leftFromText="576" w:rightFromText="0" w:topFromText="0" w:bottomFromText="0"/><w:tblOverlap w:val="never"/>' : bottom ? '<w:tblpPr w:horzAnchor="margin" w:vertAnchor="margin" w:tblpX="0" w:tblpYSpec="bottom" w:topFromText="120" w:bottomFromText="0" w:leftFromText="0" w:rightFromText="0"/><w:tblOverlap w:val="never"/>' : "";
+    const position = bottom ? '<w:tblpPr w:horzAnchor="margin" w:vertAnchor="margin" w:tblpX="0" w:tblpYSpec="bottom" w:topFromText="120" w:bottomFromText="0" w:leftFromText="0" w:rightFromText="0"/><w:tblOverlap w:val="never"/>' : "";
     const body = rows.map((row, index) => {
       let column = 0;
       const cells = row.map((value) => {
@@ -2959,7 +2979,30 @@
           ctx.stroke();
         }
       }
-      return canvas.toDataURL("image/png").split(",")[1];
+      const frame = document.createElement("canvas"), width = 334.4, height = 523.2;
+      frame.width = Math.ceil(width * 3);
+      frame.height = Math.ceil(height * 3);
+      const fc = frame.getContext("2d");
+      if (!fc) throw Error("Impossibile preparare la localizzazione Word.");
+      fc.scale(frame.width / width, frame.height / height);
+      fc.fillStyle = "#f8faf9";
+      fc.fillRect(0, 0, width, height);
+      fc.strokeStyle = "#005b60";
+      fc.lineWidth = 0.75;
+      fc.strokeRect(0.375, 0.375, width - 0.75, height - 0.75);
+      fc.font = "bold 11px Arial";
+      fc.textAlign = "center";
+      fc.textBaseline = "top";
+      fc.fillStyle = "#005b60";
+      fc.fillText("LOCALIZZAZIONE BENE", width / 2, 4.2);
+      fc.drawImage(
+        canvas,
+        (width - DOCUMENT_MAP_WIDTH) / 2,
+        24.45,
+        DOCUMENT_MAP_WIDTH,
+        DOCUMENT_MAP_WIDTH * ROAD_SIZE.height / ROAD_SIZE.width
+      );
+      return frame.toDataURL("image/png").split(",")[1];
     } finally {
       (_a = image == null ? void 0 : image.close) == null ? void 0 : _a.call(image);
       if (url) URL.revokeObjectURL(url);
@@ -2981,6 +3024,10 @@
     function image(id, width, height, description) {
       const cx = Math.round(width * 12700), cy = Math.round(height * 12700);
       return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${++drawingId}" name="${id}" descr="${esc(description)}"/><wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${media.indexOf(id) + 1}" name="${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    }
+    function firstPageMap(id) {
+      const content2 = image(id, 334.4, 523.2, "LOCALIZZAZIONE BENE - Planimetria del bene selezionato").replace(/<wp:inline[^>]*>/, `<wp:anchor distT="0" distB="0" distL="365760" distR="0" simplePos="0" relativeHeight="251658240" behindDoc="0" locked="1" layoutInCell="0" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>5445760</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>365760</wp:posOffset></wp:positionV>`).replace(/(<wp:extent[^>]*\/>)/, '$1<wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapSquare wrapText="left"/>').replace("</wp:inline>", "</wp:anchor>");
+      return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr>' + content2 + "</w:p>";
     }
     const anniversary = addImage(await bytes("./assets/branding/anniversary.png"), "png");
     const logo = addImage(await bytes("./assets/branding/logo.jpg"), "jpg");
@@ -3006,8 +3053,7 @@
     left += band("2. SOGGETTO E DATI TECNICO-DIMENSIONALI") + label("Soggetto:", "", { always: true, keep: true }) + para(run(g.subject));
     left += blank() + label("Dimensioni:", `H: ${measureText(g.height)}		L: ${measureText(g.width)}		P: ${measureText(g.depth)}`, { always: true });
     left += blank() + label("Materie e Tecniche:", "", { always: true, keep: true }) + para(run(g.materials));
-    const right = table([[para(run("LOCALIZZAZIONE BENE", { bold: true, size: 22, color: "005B60" }), { align: "center", after: 120 }) + para(image(map, DOCUMENT_MAP_WIDTH, DOCUMENT_MAP_WIDTH * ROAD_SIZE.height / ROAD_SIZE.width, "Planimetria del bene selezionato"), { align: "center", after: 0 })]], [6688], { borderColor: "005B60", shade: "F8FAF9", padding: 80, minHeight: 1e4, mapFloat: true });
-    let body = right + left;
+    let body = firstPageMap(map) + left;
     body += pageBreak() + band("3. STORICO MANUTENTIVO");
     for (const [key, title] of [["restorations", "Interventi di RESTAURO precedenti"], ["maintenance", "Interventi di MANUTENZIONE precedenti"]]) {
       const rows = state2.history[key].filter((row) => any(row, ["date", "action"]));
@@ -3079,7 +3125,10 @@
       context += dataTable(headers, [values], weights, { rowFill: row.resolvedDate ? "E4F3E6" : "" });
       for (const [index, action] of row.actions.filter(actionFilled).entries()) {
         let content2 = (index === 0 ? context : "") + timing(action.risk, action.window, "Finestra d'Intervento:");
-        for (const [title, key, level] of [["Descrizione:", "description", 0], ["Azione:", "action", 1], ["Obiettivo:", "objective", 1], ["Operatore:", "operator", 1]]) if (filled(action[key])) content2 += para(run(title, { bold: true }) + run(" " + action[key]), { bullet: level });
+        for (const [title, key, level] of [["Descrizione:", "description", 0], ["Azione:", "action", 1], ["Obiettivo:", "objective", 1], ["Operatore:", "operator", 1]]) if (filled(action[key])) {
+          if (key === "action") content2 += hyphenActions(action[key]);
+          else content2 += para(run(title, { bold: true }) + run(" " + action[key]), { bullet: level });
+        }
         if (action.role || action.status) {
           const roles = action.role ? ROLES.map((role) => para(choices([role], action.role), { after: 30, indent: 1e3 })).join("") : "";
           const status = action.status ? para(run("Stato: ", { bold: true }) + choices(STATUSES, action.status)) : "";
@@ -3871,7 +3920,8 @@
     multiline = false,
     fixed = false,
     value,
-    unit = false
+    unit = false,
+    labelVisible = true
   } = {}) {
     const val = value ?? get(path);
     const bold = path.startsWith("general.") && isGeneralBold(state, path.split(".")[1]);
@@ -3879,7 +3929,7 @@
     const read = fixed ? ' readonly aria-readonly="true"' : "";
     const common = `data-path="${escape2(path)}"${bold ? ' class="field-value-bold"' : ""}${read}${unit ? ' data-measure="true" inputmode="decimal"' : ""}`;
     const control = multiline ? `<textarea ${common} rows="3">${escape2(val)}</textarea>` : `<input type="${type}" ${common} value="${escape2(val)}"${unit ? ' placeholder="m"' : ""}>`;
-    return `<label class="field${wide ? " wide" : ""}"><span>${escape2(label2)}${fixed ? ' <span aria-label="non modificabile">\u{1F512}</span>' : ""}${unit ? " <small>(m)</small>" : ""}</span>${control}</label>`;
+    return `<label class="field${wide ? " wide" : ""}${labelVisible ? "" : " field-label-hidden"}"><span>${escape2(label2)}${fixed ? ' <span aria-label="non modificabile">\u{1F512}</span>' : ""}${unit ? " <small>(m)</small>" : ""}</span>${control}</label>`;
   }
   function fixedField(label2, value, wide = true) {
     return field2(label2, "", { fixed: true, value, wide });
@@ -3893,11 +3943,11 @@
   function addButton(label2, action, extra = "") {
     return `<button class="add-button" type="button" data-action="${action}" ${extra}>\uFF0B ${escape2(label2)}</button>`;
   }
-  function riskField(label2, path) {
+  function riskField(label2, path, { labelVisible = true } = {}) {
     const value = get(path);
     const source = inheritedRiskSource(state, path);
     const title = source ? ` title="Ereditato dal livello di rischio di ${escape2(source.reference)}"` : "";
-    return `<label class="field"><span>${escape2(label2)}</span><select ${fieldIsLocked(path) ? 'disabled aria-readonly="true"' : ""}${title} data-path="${path}" class="risk-${String(value).toLowerCase().replace("basso", "low").replace("medio", "medium").replace("alto", "high")}"><option value="">\u2014</option>${RISKS.map((r) => `<option${r === value ? " selected" : ""}>${r}</option>`).join("")}</select></label>`;
+    return `<label class="field${labelVisible ? "" : " field-label-hidden"}"><span>${escape2(label2)}</span><select ${fieldIsLocked(path) ? 'disabled aria-readonly="true"' : ""}${title} data-path="${path}" class="risk-${String(value).toLowerCase().replace("basso", "low").replace("medio", "medium").replace("alto", "high")}"><option value="">\u2014</option>${RISKS.map((r) => `<option${r === value ? " selected" : ""}>${r}</option>`).join("")}</select></label>`;
   }
   function choices2(label2, path, values, multiple = false) {
     const value = get(path);
@@ -3917,13 +3967,13 @@
   ${band2("2. SOGGETTO E DATI TECNICO-DIMENSIONALI")}${subjectsEditor()}<div class="fields three wide-note">${general("Altezza H", "height", { unit: true })}${general("Larghezza L", "width", { unit: true })}${general("Profondit\xE0 P", "depth", { unit: true })}</div><div id="materialsEditor" class="wide-note">${materialsEditor()}</div></div>${mapHtml()}</div>`;
   }
   function subjectsEditor() {
-    return `<h3>Soggetto</h3>${SURFACES.map((group) => `<section class="subject-group"><h4>${escape2(group.title)}</h4>${state.subjects.map((row, i) => row.surface === group.key ? `<div class="subject-row">${field2("Soggetto", `subjects.${i}.name`)}<button type="button" class="remove subject-remove" data-action="remove-subject" data-index="${i}" aria-label="Rimuovi soggetto" title="Rimuovi soggetto">\u2212</button></div>` : "").join("")}<button class="add-button" type="button" data-action="add-subject" data-surface="${group.key}">\uFF0B Aggiungi soggetto</button></section>`).join("")}`;
+    return SURFACES.map((group) => `<section class="subject-group"><h4>${escape2(group.title)}</h4>${state.subjects.map((row, i) => row.surface === group.key ? `<div class="subject-row">${field2("Soggetto \xB7 " + group.title, `subjects.${i}.name`, { labelVisible: false })}<button type="button" class="remove subject-remove" data-action="remove-subject" data-index="${i}" aria-label="Rimuovi soggetto" title="Rimuovi soggetto">\u2212</button></div>` : "").join("")}<button class="add-button" type="button" data-action="add-subject" data-surface="${group.key}">\uFF0B Aggiungi soggetto</button></section>`).join("");
   }
   function materialsEditor() {
     const rows = activeSubjects(state);
     return `<h3>Materie e tecniche</h3>${rows.length ? `<div class="table-wrap"><table class="materials-table"><thead><tr><th scope="col">Soggetto</th><th scope="col">Materie e tecniche</th></tr></thead><tbody>${rows.map((row) => {
       const i = state.subjects.indexOf(row);
-      return `<tr><th scope="row">${escape2(row.name)}<small>${escape2(exposureFor(row))}</small></th><td>${field2("Materie e tecniche", `subjects.${i}.materials`, { multiline: true })}</td></tr>`;
+      return `<tr><td>${field2("Soggetto", `subjects.${i}.name`, { multiline: true, fixed: true, labelVisible: false })}</td><td>${field2("Materie e tecniche", `subjects.${i}.materials`, { multiline: true, labelVisible: false })}</td></tr>`;
     }).join("")}</tbody></table></div>` : '<p class="empty">Inserisci i soggetti per compilare materie e tecniche.</p>'}${state.materialsNotes ? field2("Ulteriori materie e tecniche della scheda importata", "materialsNotes", { multiline: true }) : ""}`;
   }
   function historyCards(key, title) {
@@ -3948,13 +3998,13 @@
   function diagnosisRow(row, index) {
     const path = `diagnosis.${index}`;
     return `<tr role="row">
-    <td role="cell" class="diagnosis-id"><span class="diagnosis-id-label">ID</span><div class="diagnosis-id-controls"><strong class="degradation-reference">${escape2(row.reference)}</strong><button type="button" class="remove diagnosis-remove" data-action="remove-diagnosis" data-index="${index}" aria-label="Rimuovi riga ${escape2(row.reference)}" title="Rimuovi riga ${escape2(row.reference)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button></div></td>
+    <td role="cell" class="diagnosis-id"><div class="diagnosis-id-controls"><strong class="degradation-reference">${escape2(row.reference)}</strong><button type="button" class="remove diagnosis-remove" data-action="remove-diagnosis" data-index="${index}" aria-label="Rimuovi riga ${escape2(row.reference)}" title="Rimuovi riga ${escape2(row.reference)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button></div></td>
     ${["area", "element", "pathology", "causes"].map(
-      (key, column) => `<td role="cell">${field2(diagnosisHeaders[column + 1], path + "." + key, { multiline: true })}</td>`
+      (key, column) => `<td role="cell">${field2(diagnosisHeaders[column + 1], path + "." + key, { multiline: true, labelVisible: false })}</td>`
     ).join("")}
-    <td role="cell">${riskField("Livello di rischio", path + ".risk")}</td>
-    <td role="cell">${field2("Data del rilievo", path + ".detectedDate", { type: "date" })}</td>
-    <td role="cell">${field2("Risolto in data", path + ".resolvedDate", { type: "date" })}</td>
+    <td role="cell">${riskField("Livello di rischio", path + ".risk", { labelVisible: false })}</td>
+    <td role="cell">${field2("Data del rilievo", path + ".detectedDate", { type: "date", labelVisible: false })}</td>
+    <td role="cell">${field2("Risolto in data", path + ".resolvedDate", { type: "date", labelVisible: false })}</td>
   </tr>`;
   }
   function diagnosisSection() {

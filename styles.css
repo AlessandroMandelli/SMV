@@ -677,7 +677,7 @@ table {
 .diagnosis-table {
   display: table;
   table-layout: fixed;
-  min-width: 0;
+  min-width: 1100px;
 }
 .diagnosis-table th:first-child { width: 64px; }
 .diagnosis-table .diagnosis-id { white-space: nowrap; text-align: center; vertical-align: middle; }
@@ -896,48 +896,6 @@ dialog p {
   .shared-header.fields.three {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   }
-  /* La riga rimane una tabella su desktop; sul telefono diventa una scheda. */
-  .diagnosis-table {
-    display: block;
-    min-width: 0;
-  }
-  .diagnosis-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .diagnosis-table tbody {
-    display: grid;
-    gap: 14px;
-  }
-  .diagnosis-table tbody tr {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    padding: 13px;
-    min-width: 0;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-  }
-  .diagnosis-table td {
-    display: block;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-  }
-  .diagnosis-table .diagnosis-id { grid-column: 1 / -1; }
-  .diagnosis-id-label { display: none; }
-  .diagnosis-id .degradation-reference { display: inline; margin: 0; }
-  .diagnosis-table input,
-  .diagnosis-table textarea,
-  .diagnosis-table select {
-    min-width: 0;
-    max-width: 100%;
-    font-size: 16px;
-  }
   .export-ready {
     margin-left: 12px;
     margin-right: 12px;
@@ -996,9 +954,6 @@ dialog p {
     padding: 10px 8px;
     font-size: 14px;
     overflow-wrap: anywhere;
-  }
-  .diagnosis-table tbody tr {
-    grid-template-columns: minmax(0, 1fr);
   }
   .toolbar {
     gap: 8px;
@@ -1188,3 +1143,12 @@ select:disabled { color: var(--readonly-text); opacity: 1; background: var(--dis
 .materials-table textarea { width: 100%; min-width: 0; box-sizing: border-box; }
 .materials-table .field { margin: 0; }
 .photo-stage + .photo-stage { margin-top: 2rem; }
+
+/* Un'unica intestazione per colonna; le etichette restano accessibili ai lettori. */
+.field-label-hidden { position: relative; margin: 0; }
+.field-label-hidden > span { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.materials-table { min-width: 420px; }
+.materials-table th:first-child { width: 35%; }
+.materials-table .field, .diagnosis-table .field { margin: 0; }
+.materials-table textarea, .diagnosis-table input, .diagnosis-table select, .diagnosis-table textarea { min-width: 0; width: 100%; }
+.materials-table textarea { min-height: 100px; }
