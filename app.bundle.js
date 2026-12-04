@@ -1,4 +1,4 @@
-/* Schede Restauro 3.6.31 — generato dai sorgenti modulari in js/. */
+/* Schede Restauro 3.6.32 — generato dai sorgenti modulari in js/. */
 (() => {
   // js/road.js
   var ROAD_SIZE = { width: 553, height: 949 };
@@ -1579,7 +1579,7 @@
   }
 
   // js/config.js
-  var VERSION = "3.6.31";
+  var VERSION = "3.6.32";
   var PWA_URL = "https://alessandromandelli.github.io/SMV/";
 
   // js/document-text.js
@@ -1922,6 +1922,32 @@
       });
     }
   };
+  function tablePages(lineCounts, top, headerHeight, keepFirstWithSection) {
+    const pages = [[]], fullCapacity = PAGE.bottom - PAGE.margin - headerHeight;
+    let y = top + headerHeight;
+    const next = () => {
+      pages.push([]);
+      y = PAGE.margin + headerHeight;
+    };
+    lineCounts.forEach((lines, index) => {
+      const whole = lines * TYPE.leading + 8;
+      if ((index > 0 || !keepFirstWithSection) && y + whole > PAGE.bottom && whole <= fullCapacity) next();
+      let offset = 0;
+      while (offset < lines) {
+        if (y + TYPE.leading + 8 > PAGE.bottom) next();
+        const count = Math.min(
+          lines - offset,
+          Math.max(1, Math.floor((PAGE.bottom - y - 8) / TYPE.leading))
+        );
+        const height = count * TYPE.leading + 8;
+        pages.at(-1).push({ index, offset, count, height });
+        y += height;
+        offset += count;
+        if (offset < lines) next();
+      }
+    });
+    return pages;
+  }
   var Flow = class {
     constructor(report, kind = "inspection", meta = {}, region = {}) {
       Object.assign(this, {
@@ -2052,7 +2078,7 @@
         if (offset < lines.length) this.next();
       }
     }
-    table(headers, rows, proportions, { riskColumn = -1, rowFill = null, sectionTitle = "" } = {}) {
+    table(headers, rows, proportions, { riskColumn = -1, rowFill = null, sectionTitle = "", balancePageRows = false } = {}) {
       if (!rows.length) {
         if (sectionTitle) this.section(sectionTitle);
         return;
@@ -2095,35 +2121,26 @@
         );
         this.y += headerHeight;
       };
-      const firstRowHeight = Math.max(...rows[0].map((value, i) => this.report.wrap(value, widths[i] - 8, TYPE.body, isBold(value, i)).length)) * TYPE.leading + 8;
-      if (sectionTitle) this.section(
-        sectionTitle,
-        headerHeight + Math.min(firstRowHeight, this.freshHeight() - 32 - headerHeight)
-      );
-      else this.ensure(headerHeight + Math.min(firstRowHeight, this.freshHeight() - headerHeight));
-      this.report.beginTable(headers, widths);
-      header();
-      const next = () => {
+      const cells = rows.map((row) => row.map((value, i) => this.report.wrap(value, widths[i] - 8, TYPE.body, isBold(value, i))));
+      const lineCounts = cells.map((row) => Math.max(...row.map((lines) => lines.length)));
+      const firstRowHeight = lineCounts[0] * TYPE.leading + 8;
+      const titleHeight = sectionTitle ? 32 : 0;
+      const firstPageHeight = headerHeight + Math.min(firstRowHeight, this.freshHeight() - titleHeight - headerHeight);
+      this.ensure(titleHeight + firstPageHeight);
+      let pages = tablePages(lineCounts, this.y + titleHeight, headerHeight, !!sectionTitle);
+      const rowCount = (page) => new Set(page.map((fragment) => fragment.index)).size;
+      if (balancePageRows && this.y > PAGE.margin && pages.length > 1 && rowCount(pages[1]) > rowCount(pages[0])) {
         this.next();
+        pages = tablePages(lineCounts, this.y + titleHeight, headerHeight, !!sectionTitle);
+      }
+      if (sectionTitle) this.section(sectionTitle, firstPageHeight);
+      this.report.beginTable(headers, widths);
+      pages.forEach((fragments, pageIndex) => {
+        if (pageIndex) this.next();
         header();
-      };
-      rows.forEach((row, index) => {
-        const cells = row.map(
-          (value, i) => this.report.wrap(value, widths[i] - 8, TYPE.body, isBold(value, i))
-        );
-        const lineCount = Math.max(...cells.map((c) => c.length));
-        const whole = lineCount * TYPE.leading + 8;
-        const fullCapacity = this.freshHeight() - headerHeight;
-        if ((index > 0 || !sectionTitle) && this.y + whole > PAGE.bottom && whole <= fullCapacity) next();
-        let offset = 0;
-        while (offset < lineCount) {
-          if (this.y + TYPE.leading + 8 > PAGE.bottom) next();
-          const count = Math.min(
-            lineCount - offset,
-            Math.max(1, Math.floor((PAGE.bottom - this.y - 8) / TYPE.leading))
-          );
-          const height = count * TYPE.leading + 8;
-          cells.forEach((lines, i) => {
+        fragments.forEach(({ index, offset, count, height }) => {
+          const row = rows[index];
+          cells[index].forEach((lines, i) => {
             this.report.rect(this.page, xs[i], this.y, widths[i], height, {
               fill: rowFill || (index % 2 ? COLORS.alternate : "#ffffff"),
               border: COLORS.border
@@ -2143,9 +2160,7 @@
             );
           });
           this.y += height;
-          offset += count;
-          if (offset < lineCount) next();
-        }
+        });
       });
       this.report.endTable();
       this.y += 12;
@@ -2435,7 +2450,7 @@
     ]);
     const weights = [50, 115, 115, 210, 190, 105, 100, 100];
     if (flow.y - PAGE.margin > flow.freshHeight() * 2 / 3) flow.next();
-    else if (flow.y > PAGE.margin) flow.y += TYPE.leading;
+    else if (flow.y > PAGE.margin) flow.y += TYPE.leading * 2;
     flow.table(
       [
         "ID",
@@ -2449,7 +2464,7 @@
       ],
       rows,
       weights,
-      { riskColumn: 5, sectionTitle: DIAGNOSIS_TITLE }
+      { riskColumn: 5, sectionTitle: DIAGNOSIS_TITLE, balancePageRows: true }
     );
   }
   function priorities(flow, state2) {
@@ -2579,9 +2594,7 @@
               );
               textTop = y + imageHeight + 5;
             }
-            const date = displayDate(photo.insertedDate || photo.surveyDate);
-            if (hasText(date)) r.text(flow.page, (first ? "Inserita il " : "Didascalia (segue) \xB7 ") + date, x, textTop);
-            lines.forEach((line, i) => r.text(flow.page, line, x, textTop + (i + 1) * TYPE.leading));
+            lines.forEach((line, i) => r.text(flow.page, line, x, textTop + i * TYPE.leading));
           }
         }
       }
@@ -3132,9 +3145,7 @@
           const extension = photo.data.startsWith("data:image/png") ? "png" : "jpg";
           const id = addImage(photo.data.split(",")[1], extension, true);
           const scale = Math.min(345 / photo.width, 185 / photo.height);
-          const inserted = displayDate(photo.insertedDate || photo.surveyDate), surveyed = displayDate(photo.surveyDate);
-          const dates = (filled(inserted) ? run("Inserita il ", { bold: true }) + run(inserted) : "") + (visits.length > 1 && filled(surveyed) ? run("	Sopralluogo del ", { bold: true }) + run(surveyed) : "");
-          cells.push(para(image(id, photo.width * scale, photo.height * scale, "Fotografia del bene"), { align: "center", after: 40 }) + (dates ? para(dates, { after: 40 }) : "") + (filled(photo.caption) ? para(run(photo.caption), { after: 80 }) : ""));
+          cells.push(para(image(id, photo.width * scale, photo.height * scale, "Fotografia del bene"), { align: "center", after: 40 }) + (filled(photo.caption) ? para(run(photo.caption), { after: 80 }) : ""));
         }
         while (cells.length % 2) cells.push(blank());
         for (let index = 0; index < cells.length; index += 2) rows.push(cells.slice(index, index + 2));
@@ -3305,7 +3316,10 @@
         return data.diagnosis.map((row) => card(row, ["reference", "area", "element", "pathology", "causes", "risk", "detectedDate", "resolvedDate"])).join("") + `<h3>Indice di priorit\xE0</h3>${priorities2(data)}${note2(data.inspectionNotes)}`;
       case "photos": {
         const photos = photosForSurvey(data, images);
-        return photos.length ? photoGroups(photos).map((stage) => `<h3>${escape(photoTitle(stage))}</h3><div class="photo-grid">${stage.photos.map((photo) => `<article><img loading="lazy" src="${escape(photo.data)}" alt="Fotografia del sopralluogo"><p>Inserita il ${content(displayDate(photo.insertedDate || photo.surveyDate))}</p><p>${content(photo.caption)}</p></article>`).join("")}</div>`).join("") : "<p>Nessuna fotografia inserita.</p>";
+        return photos.length ? photoGroups(photos).map((stage) => `<h3>${escape(photoTitle(stage))}</h3><div class="photo-grid">${stage.photos.map((photo) => {
+          var _a;
+          return `<article><img loading="lazy" src="${escape(photo.data)}" alt="Fotografia del sopralluogo">${((_a = photo.caption) == null ? void 0 : _a.trim()) ? `<p>${escape(photo.caption)}</p>` : ""}</article>`;
+        }).join("")}</div>`).join("") : "<p>Nessuna fotografia inserita.</p>";
       }
       case "immediate": {
         const references = new Map(data.diagnosis.map((row) => [row.id, row.reference]));
@@ -4101,7 +4115,7 @@
     if (container) container.innerHTML = priorityCards();
   }
   function photosSection() {
-    return PHOTO_STAGES.map((stage) => `<section class="photo-stage" data-photo-stage="${stage.key}">${band2(photoTitle(stage))}<div class="photo-actions"><button type="button" data-action="camera" data-stage="${stage.key}" class="primary">Scatta foto</button><button type="button" data-action="photos" data-stage="${stage.key}">Carica foto</button></div><div class="photo-grid">${state.photos.map((p, i) => photoStage(p) === stage.key ? `<article class="photo-card"><img src="${escape2(p.data)}" alt="Fotografia ${i + 1}"><div><span>Foto ${i + 1} \xB7 Inserita il ${escape2(displayDate(p.insertedDate || p.surveyDate))}</span>${removeButton("remove-photo", i)}</div>${field2("Didascalia", `photos.${i}.caption`, { multiline: true })}</article>` : "").join("")}</div>${!state.photos.some((photo) => photoStage(photo) === stage.key) ? '<p class="empty">Aggiungi le fotografie del sopralluogo.</p>' : ""}</section>`).join("");
+    return PHOTO_STAGES.map((stage) => `<section class="photo-stage" data-photo-stage="${stage.key}">${band2(photoTitle(stage))}<div class="photo-actions"><button type="button" data-action="camera" data-stage="${stage.key}" class="primary">Scatta foto</button><button type="button" data-action="photos" data-stage="${stage.key}">Carica foto</button></div><div class="photo-grid">${state.photos.map((p, i) => photoStage(p) === stage.key ? `<article class="photo-card"><img src="${escape2(p.data)}" alt="Fotografia ${i + 1}"><div><span>Foto ${i + 1}</span>${removeButton("remove-photo", i)}</div>${field2("Didascalia", `photos.${i}.caption`, { multiline: true })}</article>` : "").join("")}</div>${!state.photos.some((photo) => photoStage(photo) === stage.key) ? '<p class="empty">Aggiungi le fotografie del sopralluogo.</p>' : ""}</section>`).join("");
   }
   function immediateSection() {
     const derived = state.diagnosis.map((row, index) => row.resolvedDate ? `<article class="repeat-card immediate-card">${diagnosticContextTable([row], "Eseguito in data", "resolvedDate")}${field2("Azioni condotte in loco", `diagnosis.${index}.resolvedAction`, { wide: true, multiline: true, value: row.resolvedAction })}</article>` : "").join("");

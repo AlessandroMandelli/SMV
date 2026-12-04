@@ -1,6 +1,13 @@
-# Schede Restauro 3.6.31
+# Schede Restauro 3.6.32
 
 PWA per il Sacro Monte di Varese, utilizzabile offline su desktop e telefono. Esporta PDF, Word modificabile e JSON. Lo ZIP contiene il sito già compilato, pronto per GitHub Pages senza npm o un server applicativo.
+
+## Novità della revisione 3.6.32
+
+- Nel PDF aggiunto un ulteriore paragrafo prima del titolo della sezione 5: la separazione comprende ora due righe vuote, quando la sezione condivide la pagina con il testo precedente.
+- Se nella seconda pagina della tabella diagnostica finirebbero più righe di dati che nella prima, titolo e tabella iniziano direttamente nella pagina successiva. Il conteggio usa le righe effettivamente impaginate, comprese le altezze diverse e le continuazioni dei testi lunghi. La regola viene applicata una sola volta prima della stampa, senza creare pagine vuote per tabelle che superano una pagina intera.
+- Conservata la regola del cambio pagina della sezione 5 quando il contenuto precedente supera due terzi dell'area utile e il vincolo che mantiene il titolo insieme all'inizio della tabella.
+- Nell'app, anche nello storico, e sotto le fotografie del Word e del PDF viene mostrata solo la didascalia, senza la data di inserimento. I metadati originali delle foto rimangono nel JSON e nei riferimenti ai sopralluoghi.
 
 ## Novità della revisione 3.6.31
 
