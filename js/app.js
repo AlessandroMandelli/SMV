@@ -80,7 +80,8 @@ function pageUnlocked() {
   return !!state && unlockedPages.has(SECTION_DEFINITIONS[state.section].key);
 }
 function fieldIsLocked(path) {
-  return !!inheritedRiskSource(state, path) || (!pageUnlocked() && lockedPath(state, path));
+  return !pageUnlocked() && (!!inheritedRiskSource(state, path) ||
+    /^conditions\.\d+\.(subject|exposure)$/.test(path) || lockedPath(state, path));
 }
 function removalIsLocked(data) {
   return !pageUnlocked() && lockedRemoval(state, data);
@@ -183,9 +184,6 @@ function field(
     : `<input type="${type}" ${common} value="${escape(val)}"${unit ? ' placeholder="m"' : ""}>`;
   return `<label class="field${wide ? " wide" : ""}${labelVisible ? "" : " field-label-hidden"}"><span>${escape(label)}${fixed ? ' <span aria-label="non modificabile">🔒</span>' : ""}${unit ? " <small>(m)</small>" : ""}</span>${control}</label>`;
 }
-function fixedField(label, value, wide = true) {
-  return field(label, "", { fixed: true, value, wide });
-}
 function band(title) {
   return `<h2 class="section-heading">${escape(title)}</h2>`;
 }
@@ -198,7 +196,7 @@ function addButton(label, action, extra = "") {
 function riskField(label, path, { labelVisible = true } = {}) {
   const value = get(path);
   const source = inheritedRiskSource(state, path);
-  const title = source ? ` title="Ereditato dal livello di rischio di ${escape(source.reference)}"` : "";
+  const title = source ? ` title="${pageUnlocked() ? "La correzione aggiorna il livello di rischio e le voci collegate di" : "Ereditato dal livello di rischio di"} ${escape(source.reference)}"` : "";
   return `<label class="field${labelVisible ? "" : " field-label-hidden"}"><span>${escape(label)}</span><select ${fieldIsLocked(path) ? 'disabled aria-readonly="true"' : ""}${title} data-path="${path}" class="risk-${String(value).toLowerCase().replace("basso", "low").replace("medio", "medium").replace("alto", "high")}"><option value="">—</option>${RISKS.map((r) => `<option${r === value ? " selected" : ""}>${r}</option>`).join("")}</select></label>`;
 }
 function choices(label, path, values, multiple = false) {
@@ -227,7 +225,7 @@ function materialsEditor() {
   const rows = activeSubjects(state);
   return `<h3>Materie e tecniche</h3>${rows.length ? `<div class="table-wrap"><table class="materials-table"><thead><tr><th scope="col">Soggetto</th><th scope="col">Materie e tecniche</th></tr></thead><tbody>${rows.map(row => {
     const i = state.subjects.indexOf(row);
-    return `<tr><td>${field("Soggetto", `subjects.${i}.name`, { multiline: true, rows: 1, fixed: true, labelVisible: false })}</td><td>${field("Materie e tecniche", `subjects.${i}.materials`, { multiline: true, rows: 1, labelVisible: false })}</td></tr>`;
+    return `<tr><td>${field("Soggetto", `subjects.${i}.name`, { multiline: true, rows: 1, fixed: !pageUnlocked(), labelVisible: false })}</td><td>${field("Materie e tecniche", `subjects.${i}.materials`, { multiline: true, rows: 1, labelVisible: false })}</td></tr>`;
   }).join("")}</tbody></table></div>` : '<p class="empty">Inserisci i soggetti per compilare materie e tecniche.</p>'}${state.materialsNotes ? field("Ulteriori materie e tecniche della scheda importata", "materialsNotes", { multiline: true }) : ""}`;
 }
 function historyCards(key, title) {
@@ -236,8 +234,15 @@ function historyCards(key, title) {
 function historySection() {
   return `${band("3. STORICO MANUTENTIVO")}${historyCards("restorations", "Interventi di RESTAURO precedenti")}${historyCards("maintenance", "Interventi di MANUTENZIONE precedenti")}`;
 }
+function exposureField(index) {
+  const path = `conditions.${index}.exposure`, value = get(path);
+  if (!pageUnlocked()) return field("Esposizione", path, { fixed: true, wide: true });
+  const options = SURFACES.map(group => group.exposure);
+  if (value && !options.includes(value)) options.unshift(value);
+  return `<label class="field wide"><span>Esposizione</span><select data-path="${path}">${!value ? '<option value="" disabled selected>—</option>' : ""}${options.map(option => `<option${option === value ? " selected" : ""}${!SURFACES.some(group => group.exposure === option) ? " disabled" : ""}>${escape(option)}</option>`).join("")}</select></label>`;
+}
 function conditionsSection() {
-  return `${band("4. STATO CONSERVATIVO ATTUALE")}${state.conditions.map((r, i) => `<article class="repeat-card condition-card"><div class="card-top"><h3>${escape(r.subject || "Stato conservativo")} · ${i + 1}</h3>${state.conditions.filter(row => row.subjectId === r.subjectId).length > 1 ? removeButton("remove-condition", i) : ""}</div>${field("Data del rilievo", `conditions.${i}.date`, { type: "date" })}${fixedField("Soggetto", r.subject)}${fixedField("Esposizione", r.exposure)}${choices("Metodologia Ispezione", `conditions.${i}.methods`, METHODS, true)}${field("Valutazione sintetica", `conditions.${i}.assessment`, { multiline: true })}${r.subjectId ? `<div class="repeat-actions">${addButton("Aggiungi rilievo per questo soggetto", "add-condition", `data-subject="${escape(r.subjectId)}"`)}</div>` : ""}</article>`).join("")}${!state.conditions.length ? '<p class="empty">Inserisci prima i soggetti nella sezione di identificazione del bene.</p>' : ""}`;
+  return `${band("4. STATO CONSERVATIVO ATTUALE")}${state.conditions.map((r, i) => `<article class="repeat-card condition-card" data-condition-index="${i}"><div class="card-top"><h3>${escape(r.subject || "Stato conservativo")} · ${i + 1}</h3>${state.conditions.filter(row => row.subjectId === r.subjectId).length > 1 ? removeButton("remove-condition", i) : ""}</div>${field("Data del rilievo", `conditions.${i}.date`, { type: "date" })}${field("Soggetto", `conditions.${i}.subject`, { fixed: !pageUnlocked(), wide: true })}${exposureField(i)}${choices("Metodologia Ispezione", `conditions.${i}.methods`, METHODS, true)}${field("Valutazione sintetica", `conditions.${i}.assessment`, { multiline: true })}${r.subjectId ? `<div class="repeat-actions">${addButton("Aggiungi rilievo per questo soggetto", "add-condition", `data-subject="${escape(r.subjectId)}"`)}</div>` : ""}</article>`).join("")}${!state.conditions.length ? '<p class="empty">Inserisci prima i soggetti nella sezione di identificazione del bene.</p>' : ""}`;
 }
 const diagnosisHeaders = [
   "ID",
@@ -408,6 +413,16 @@ function navigate(direction) {
   $("sectionContent").focus({ preventScroll: true });
 }
 
+function syncSubjectControls() {
+  for (const control of $("sectionContent").querySelectorAll("[data-path]")) {
+    if (control !== document.activeElement && /^(subjects\.\d+\.name|conditions\.\d+\.(subject|exposure))$/.test(control.dataset.path))
+      control.value = get(control.dataset.path);
+  }
+  for (const card of $("sectionContent").querySelectorAll("[data-condition-index]")) {
+    const i = Number(card.dataset.conditionIndex);
+    card.querySelector("h3").textContent = `${state.conditions[i].subject || "Stato conservativo"} · ${i + 1}`;
+  }
+}
 $("sectionContent").addEventListener("input", (event) => {
   const el = event.target;
   if (
@@ -422,8 +437,9 @@ $("sectionContent").addEventListener("input", (event) => {
   changed();
   if (/^subjects\.\d+\.name$/.test(el.dataset.path)) {
     const editor = $("materialsEditor");
-    if (editor) editor.innerHTML = materialsEditor();
+    if (editor && !editor.contains(el)) editor.innerHTML = materialsEditor();
   }
+  if (/^(subjects\.|conditions\.\d+\.(subject|exposure)$)/.test(el.dataset.path)) syncSubjectControls();
   if (linksChanged) refreshPriorities();
 });
 $("sectionContent").addEventListener("change", (event) => {
@@ -457,6 +473,7 @@ $("sectionContent").addEventListener("change", (event) => {
       ({ BASSO: "low", MEDIO: "medium", ALTO: "high" }[el.value] || "");
   }
   changed();
+  if (/^conditions\.\d+\.(subject|exposure)$/.test(el.dataset.path)) syncSubjectControls();
   if (el.dataset.path.endsWith(".stage")) {
     render();
   } else if (el.dataset.path.endsWith(".risk")) {
@@ -787,7 +804,7 @@ $("jsonInput").onchange = async (event) => {
 };
 function openSurveyDialog() {
   const source = pendingImport || state;
-  $("surveyDate").value = suggestedSurveyDate(source);
+  $("surveyDate").value = suggestedSurveyDate();
   $("surveyDate").min = source.survey.date;
   $("surveyError").hidden = true;
   $("surveyDialog").showModal();

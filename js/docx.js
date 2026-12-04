@@ -9,6 +9,7 @@ import { ROAD_POINTS, ROAD_SIZE, DOCUMENT_MAP_WIDTH, mapAssets } from "./road.js
 import { zipLibrary } from "./zip.js";
 import { VERSION } from "./config.js";
 import { photoGroups, photoTitle } from "./photo-stages.js";
+import { documentText } from "./document-text.js";
 
 // Struttura della 3.4.3: paragrafi, sfondi, tabelle e immagini in linea Word.
 // Il documento cresce con il testo e non usa forme VML o caselle sovrapposte.
@@ -23,7 +24,7 @@ const riskColor = risk => ({ ALTO: "FF0000", MEDIO: "AA8000", BASSO: "138138" })
 
 const PARAGRAPH = "<!--new-paragraph-->";
 function run(value, { bold = false, size = 19, color = "1E3232", font = "Arial", position } = {}) {
-  return String(value ?? "").normalize("NFC").replace(/\r\n?/g, "\n").split("\n").map(line => {
+  return documentText(value).split("\n").map(line => {
     const text = line.replace(/ {2,}/g, "\t").split(/(\t)/).map(part =>
       part === "\t" ? "<w:tab/>" : `<w:t xml:space="preserve">${esc(part)}</w:t>`).join("");
     return `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/><w:color w:val="${color}"/>${bold ? "<w:b/>" : ""}${position === undefined ? "" : `<w:position w:val="${position}"/>`}</w:rPr>${text}</w:r>`;
@@ -86,14 +87,18 @@ function table(rows, widths, { border = true, headers = false, stripe = headers,
 }
 function dataTable(headers, rows, weights, { rowFill = "" } = {}) {
   if (!rows.length) return "";
+  const columns = headers.map((_, i) => i).filter(i => rows.some(row => filled(row[i])));
+  if (!columns.length) return "";
+  headers = columns.map(i => headers[i]);
+  rows = rows.map(row => columns.map(i => row[i]));
+  weights = columns.map(i => weights[i]);
   return table([headers.map(text => para(run(text, { bold: true, color: "FFFFFF" }), { after: 0 })),
     ...rows.map(row => row.map((text, index) => {
       const resolution = /^risolto in data$/i.test(headers[index]);
-      const empty = resolution && !filled(text);
-      return { content: para(run(empty ? "-" : text, {
-        bold: resolution && !empty,
+      return { content: para(run(text, {
+        bold: resolution && filled(text),
         color: /livello di rischio/i.test(headers[index]) ? riskColor(text) : "1E3232",
-      }), { after: 0, align: empty ? "center" : "left" }), shade: rowFill, center: empty };
+      }), { after: 0 }), shade: rowFill };
     }))], scaled(weights), { headers: true }) + blank();
 }
 function note(value, height = 1200) {
@@ -177,28 +182,33 @@ export async function makeDocx(state, assets) {
   const g = state.general;
   function heading(title, date, first = false) {
     let metadata = para(run(title, { bold: true, size: 26, color: "005B60" }), { after: 210, style: "Title" });
-    metadata += label("ID Scheda:", g.id, { always: true, shade: "D9D9D9", after: 0, boldValue: isGeneralBold(state, "id"), valueSize: 24 });
-    metadata += label("Data:", filled(g.date) ? displayDate(date) : "", { always: true, shade: "D9D9D9", after: first ? 0 : 180 });
+    metadata += label("ID Scheda:", g.id, { shade: "D9D9D9", after: 0, boldValue: isGeneralBold(state, "id"), valueSize: 24 });
+    metadata += label("Data:", filled(g.date) ? displayDate(date) : "", { shade: "D9D9D9", after: first ? 0 : 180 });
     if (first) {
-      metadata += label("Ora:", g.time, { always: true, shade: "D9D9D9", after: 160 });
+      metadata += label("Ora:", g.time, { shade: "D9D9D9", after: 160 });
       metadata += para(run("Operatore: " + COMMON.operator, { bold: true }), { after: 90 });
       for (const text of [COMMON.company + " – " + COMMON.address, COMMON.email, "PEC – " + COMMON.pec]) metadata += para(run(text, { size: 16 }), { after: 20 });
     } else {
-      for (const [title, value, key] of [["Oggetto:", g.object, "object"], ["Operatori:", COMMON.company], ["Restauratore capofila:", COMMON.operator], ["Interventi autorizzati da:", COMMON.authorization]]) metadata += label(title, value, { always: true, boldValue: isGeneralBold(state, key) });
+      for (const [title, value, key] of [["Oggetto:", g.object, "object"], ["Operatori:", COMMON.company], ["Restauratore capofila:", COMMON.operator], ["Interventi autorizzati da:", COMMON.authorization]]) metadata += label(title, value, { boldValue: isGeneralBold(state, key) });
     }
     return table([[branding(), metadata]], [1600, first ? 5824 : WIDTH - 1600], { border: false, padding: 0, keepRows: false }) + blank();
   }
   let left = heading("SCHEDA DI ISPEZIONE PERIODICA", g.date, true) + band("1. IDENTIFICAZIONE DEL BENE");
-  for (const [title, value, key] of [["Oggetto:", g.object, "object"], ["Cronologia:", g.chronology], ["Autore:", g.author], ["Quota s.l.m.:", measureText(g.altitude)], ["Distanza Santuario:", measureText(g.distance)], ["Complesso:", g.complex], ["Ente Proprietario:", g.owner]]) left += label(title, value, { always: true, boldValue: isGeneralBold(state, key) });
-  left += band("2. SOGGETTO E DATI TECNICO-DIMENSIONALI") + label("Soggetto:", "", { always: true, keep: true }) + para(run(g.subject));
-  left += blank() + label("Dimensioni:", `H: ${measureText(g.height)}\t\tL: ${measureText(g.width)}\t\tP: ${measureText(g.depth)}`, { always: true });
+  for (const [title, value, key] of [["Oggetto:", g.object, "object"], ["Cronologia:", g.chronology], ["Autore:", g.author], ["Quota s.l.m.:", measureText(g.altitude)], ["Distanza Santuario:", measureText(g.distance)], ["Complesso:", g.complex], ["Ente Proprietario:", g.owner]]) left += label(title, value, { boldValue: isGeneralBold(state, key) });
+  left += band("2. SOGGETTO E DATI TECNICO-DIMENSIONALI");
+  if (filled(g.subject)) left += label("Soggetto:", "", { always: true, keep: true }) + para(run(g.subject));
+  const dimensions = [["H:", g.height], ["L:", g.width], ["P:", g.depth]]
+    .filter(([, value]) => filled(value)).map(([title, value]) => `${title} ${measureText(value)}`).join("\t\t");
+  if (dimensions) left += blank() + label("Dimensioni:", dimensions);
   // La mappa limita il testo soltanto sulla pagina in cui è ancorata. Il corpo
   // rimane nel flusso principale Word e prosegue poi a tutta larghezza.
   let body = firstPageMap(map) + left;
-  body += pageBreak() + label("Materie e Tecniche:", "", { always: true, keep: true }) + para(run(g.materials));
-  body += doubleParagraph() + band("3. STORICO MANUTENTIVO");
+  body += pageBreak();
+  if (filled(g.materials)) body += label("Materie e Tecniche:", "", { always: true, keep: true }) + para(run(g.materials)) + doubleParagraph();
+  body += band("3. STORICO MANUTENTIVO");
   for (const [key, title] of [["restorations", "Interventi di RESTAURO precedenti"], ["maintenance", "Interventi di MANUTENZIONE precedenti"]]) {
     const rows = state.history[key].filter(row => any(row, ["date", "action"]));
+    if (key === "maintenance" && rows.length && state.history.restorations.some(row => any(row, ["date", "action"]))) body += blank();
     if (rows.length) body += para(run(title, { bold: true }), { keep: true });
     for (const row of rows) {
       const action = filled(row.action)
@@ -208,14 +218,19 @@ export async function makeDocx(state, assets) {
     }
   }
   body += band("4. STATO CONSERVATIVO ATTUALE");
-  const conditionRows = state.conditions.filter(row => any(row, ["subject", "exposure", "assessment"]) || row.methods.length);
+  const conditionRows = state.conditions.filter(row => any(row, ["date", "subject", "exposure", "assessment"]) || row.methods.length);
   for (const [index, row] of conditionRows.entries()) {
     if (index) body += doubleParagraph();
-    const content = label("Data del rilievo:", displayDate(row.date), { always: true, keep: true, keepLines: true }) +
-      label("Soggetto:", row.subject, { always: true, keep: true, keepLines: true }) +
-      label("Esposizione:", row.exposure, { always: true, keep: true, keepLines: true }) +
-      para(run("Metodologia Ispezione: ", { bold: true }) + choices(METHODS, row.methods), { keep: true, keepLines: true }) +
-      label("Valutazione Sintetica:", row.assessment, { always: true, keepLines: true });
+    const fields = [
+      ["Data del rilievo:", displayDate(row.date)], ["Soggetto:", row.subject],
+      ["Esposizione:", row.exposure],
+      ["Metodologia Ispezione:", row.methods.length ? choices(METHODS, row.methods) : "", true],
+      ["Valutazione Sintetica:", row.assessment],
+    ].filter(([, value]) => filled(value));
+    const content = fields.map(([title, value, xml], index) => para(
+      run(title + " ", { bold: true }) + (xml ? value : run(value)),
+      { keep: index < fields.length - 1, keepLines: true },
+    )).join("");
     body += table([[content]], [WIDTH], { border: false, padding: 0 });
   }
   if (conditionRows.length) body += blank();
@@ -223,7 +238,7 @@ export async function makeDocx(state, assets) {
   body += dataTable(["ID", "Macro-Area", "Elemento", "Patologia Riscontrata", "Cause Principali", "Livello di Rischio", "Data del rilievo", "Risolto in data"], state.diagnosis.filter(diagnosisHasContent).map(row => [row.reference, row.area, row.element, row.pathology, row.causes, row.risk, displayDate(row.detectedDate), displayDate(row.resolvedDate)]), [700, 1700, 1700, 3100, 2700, 1500, 1500, 1500]);
   function timing(risk, window, title) {
     if (!risk && !window) return "";
-    return table([[para(run("Grado d'Urgenza: ", { bold: true }) + run(risk, { color: riskColor(risk) })), label(title, "", { always: true, after: 50 }) + para(choices(windowsForRisk(risk), window))]], [3300, WIDTH - 3300], { border: false, padding: 0 });
+    return table([[filled(risk) ? para(run("Grado d'Urgenza: ", { bold: true }) + run(risk, { color: riskColor(risk) })) : "", filled(window) ? label(title, "", { always: true, after: 50 }) + para(choices(windowsForRisk(risk), window)) : ""]], [3300, WIDTH - 3300], { border: false, padding: 0 });
   }
   for (const row of state.priorities.filter(row => any(row, ["risk", "window", "anomalies"]))) {
     const reference = state.diagnosis.find(source => source.id === row.diagnosisId)?.reference;
@@ -246,8 +261,9 @@ export async function makeDocx(state, assets) {
       const extension = photo.data.startsWith("data:image/png") ? "png" : "jpg";
       const id = addImage(photo.data.split(",")[1], extension, true);
       const scale = Math.min(345 / photo.width, 185 / photo.height);
-      const dates = run("Inserita il ", { bold: true }) + run(displayDate(photo.insertedDate || photo.surveyDate)) + (visits.length > 1 ? run("\tSopralluogo del ", { bold: true }) + run(displayDate(photo.surveyDate)) : "");
-      cells.push(para(image(id, photo.width * scale, photo.height * scale, "Fotografia del bene"), { align: "center", after: 40 }) + para(dates, { after: 40 }) + (filled(photo.caption) ? para(run(photo.caption), { after: 80 }) : ""));
+      const inserted = displayDate(photo.insertedDate || photo.surveyDate), surveyed = displayDate(photo.surveyDate);
+      const dates = (filled(inserted) ? run("Inserita il ", { bold: true }) + run(inserted) : "") + (visits.length > 1 && filled(surveyed) ? run("\tSopralluogo del ", { bold: true }) + run(surveyed) : "");
+      cells.push(para(image(id, photo.width * scale, photo.height * scale, "Fotografia del bene"), { align: "center", after: 40 }) + (dates ? para(dates, { after: 40 }) : "") + (filled(photo.caption) ? para(run(photo.caption), { after: 80 }) : ""));
     }
     while (cells.length % 2) cells.push(blank());
     for (let index = 0; index < cells.length; index += 2) rows.push(cells.slice(index, index + 2));

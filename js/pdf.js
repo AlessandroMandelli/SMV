@@ -107,6 +107,7 @@ function identification(report, state, assets) {
     ["Data:", displayDate(state.general.date)],
     ["Ora:", state.general.time],
   ]) {
+    if (!hasText(value)) continue;
     const valueSize = label === "ID Scheda:" ? 12 : TYPE.body;
     const boldValue = label === "ID Scheda:" && isGeneralBold(state, "id");
     const valueWidth = 266.2 - report.width(label, TYPE.body, true) - 5;
@@ -152,48 +153,43 @@ function identification(report, state, assets) {
     ["Autore:", state.general.author],
   ];
   fields.forEach(([label, value, key]) =>
-    flow.paragraph(label, value, { showEmpty: true, boldValue: isGeneralBold(state, key) }),
+    flow.paragraph(label, value, { boldValue: isGeneralBold(state, key) }),
   );
   const measureRow = (label, value, x, width) =>
     report.label(flow.page, label, value, x, flow.y, width, {
       minHeight: 17.4,
     });
-  flow.ensure(18);
-  measureRow("Quota s.l.m.:", measureText(state.general.altitude), flow.x, 125);
-  measureRow(
-    "Distanza Santuario:",
-    measureText(state.general.distance),
-    flow.x + 131,
-    flow.width - 131,
-  );
-  flow.y += 17.4;
-  flow.paragraph("Complesso:", state.general.complex, { showEmpty: true });
-  flow.paragraph("Ente Proprietario:", state.general.owner, { showEmpty: true });
+  if ([state.general.altitude, state.general.distance].some(hasText)) {
+    flow.ensure(18);
+    measureRow("Quota s.l.m.:", measureText(state.general.altitude), flow.x, 125);
+    measureRow("Distanza Santuario:", measureText(state.general.distance), flow.x + 131, flow.width - 131);
+    flow.y += 17.4;
+  }
+  flow.paragraph("Complesso:", state.general.complex);
+  flow.paragraph("Ente Proprietario:", state.general.owner);
   flow.y = Math.max(flow.firstColumn ? top + 150.5 : flow.y + 8, flow.y + 12);
   flow.section("2. SOGGETTO E DATI TECNICO-DIMENSIONALI", 18);
   flow.paragraph("Soggetto:", state.general.subject, {
-    showEmpty: true, keepTogether: false,
+    keepTogether: false,
   });
-  flow.ensure(18);
   // Un'unica riga con le tre dimensioni; i valori lunghi vanno a capo nei campi.
   const dimensions = [
-    ["Dimensioni: H:", state.general.height],
-    ["L:", state.general.width],
-    ["P:", state.general.depth],
-  ];
-  const widths = [150, 90, flow.width - 240];
-  let x = flow.x,
-    max = 17.4;
-  dimensions.forEach(([label, value], i) => {
-    max = Math.max(
-      max,
-      report.label(flow.page, label, measureText(value), x, flow.y, widths[i], {
-        minHeight: 17.4,
-      }),
-    );
-    x += widths[i];
-  });
-  flow.y += max;
+    ["H:", state.general.height, 150], ["L:", state.general.width, 90],
+    ["P:", state.general.depth, flow.width - 240],
+  ].filter(([, value]) => hasText(value));
+  if (dimensions.length) {
+    flow.y += TYPE.leading;
+    flow.ensure(18);
+    const total = dimensions.reduce((sum, [, , width]) => sum + width, 0);
+    let x = flow.x, max = 17.4;
+    dimensions.forEach(([label, value, weight], i) => {
+      const width = weight / total * flow.width;
+      max = Math.max(max, report.label(flow.page, (i ? "" : "Dimensioni: ") + label,
+        measureText(value), x, flow.y, width, { minHeight: 17.4 }));
+      x += width;
+    });
+    flow.y += max;
+  }
 
   const frame = { x: 428.8, top: 28.8, width: 334.4, height: 523.2 };
   report.rect(page, frame.x, frame.top, frame.width, frame.height, {
@@ -261,6 +257,7 @@ function historyAndCondition(flow, state) {
     const rows = state.history[key].filter((r) =>
       [r.date, r.action].some(hasText),
     );
+    if (key === "maintenance" && rows.length && firstRestoration) flow.y += TYPE.leading;
     for (const [index, row] of rows.entries()) {
       const titleHeight = index === 0 ? 18 : 0;
       const height =
@@ -290,7 +287,7 @@ function historyAndCondition(flow, state) {
     }
   }
   const conditionRows = state.conditions.filter(
-    (r) => [r.subject, r.exposure, r.assessment].some(hasText) || r.methods.length,
+    (r) => [r.date, r.subject, r.exposure, r.assessment].some(hasText) || r.methods.length,
   );
   // L'ultima riga della metodologia ha la stessa distanza dalla valutazione
   // che separa le righe Soggetto ed Esposizione.
@@ -301,17 +298,17 @@ function historyAndCondition(flow, state) {
       flow.paragraphHeight("Soggetto:", row.subject) +
       flow.paragraphHeight("Esposizione:", row.exposure) +
       flow.paragraphHeight("Valutazione Sintetica:", row.assessment) +
-      methodHeight;
+      (row.methods.length ? methodHeight : 0);
   flow.section(CONDITION_TITLE, conditionRows.length
     ? Math.min(conditionHeight(conditionRows[0]), flow.freshHeight() - 32) : 0);
   for (const [index, row] of conditionRows.entries()) {
     if (index) flow.y += TYPE.leading * 2;
     const height = conditionHeight(row);
     flow.ensure(Math.min(height, flow.freshHeight()));
-    flow.paragraph("Data del rilievo:", displayDate(row.date), { showEmpty: true });
-    flow.paragraph("Soggetto:", row.subject, { showEmpty: true });
-    flow.paragraph("Esposizione:", row.exposure, { showEmpty: true });
-    {
+    flow.paragraph("Data del rilievo:", displayDate(row.date));
+    flow.paragraph("Soggetto:", row.subject);
+    flow.paragraph("Esposizione:", row.exposure);
+    if (row.methods.length) {
       flow.ensure(methodHeight);
       flow.report.text(flow.page, "Metodologia Ispezione:", flow.x, flow.y, {
         bold: true,
@@ -326,9 +323,7 @@ function historyAndCondition(flow, state) {
       );
       flow.y += methodHeight;
     }
-    flow.paragraph("Valutazione Sintetica:", row.assessment, {
-      showEmpty: true,
-    });
+    flow.paragraph("Valutazione Sintetica:", row.assessment);
   }
   if (conditionRows.length) flow.y += 6;
 }
@@ -496,7 +491,7 @@ async function photographs(flow, state) {
     for (let offset = 0; offset < slots.length; offset += 4) {
       flow.next();
       flow.section(photoTitle(stage));
-      if (dated) r.text(flow.page, "Sopralluogo del " + displayDate(group.date), PAGE.margin, 57, { bold: true });
+      if (dated && hasText(group.date)) r.text(flow.page, "Sopralluogo del " + displayDate(group.date), PAGE.margin, 57, { bold: true });
       for (const [slot, item] of slots.slice(offset, offset + 4).entries()) {
         const { photo, lines, first } = item;
         const x = PAGE.margin + (slot % 2) * (width + gap), y = top + Math.floor(slot / 2) * (height + gap);
@@ -509,7 +504,8 @@ async function photographs(flow, state) {
             y + (imageHeight - image.height * scale) / 2, image.width * scale, image.height * scale);
           textTop = y + imageHeight + 5;
         }
-        r.text(flow.page, (first ? "Inserita il " : "Didascalia (segue) · ") + displayDate(photo.insertedDate || photo.surveyDate), x, textTop);
+        const date = displayDate(photo.insertedDate || photo.surveyDate);
+        if (hasText(date)) r.text(flow.page, (first ? "Inserita il " : "Didascalia (segue) · ") + date, x, textTop);
         lines.forEach((line, i) => r.text(flow.page, line, x, textTop + (i + 1) * TYPE.leading));
       }
     }
@@ -760,10 +756,11 @@ export async function makePdf(state, assets, { layout = false, includePdf = fals
   // La planimetria resta nella prima pagina; materiali e storico proseguono
   // nello stesso flusso a tutta larghezza, a partire dalla pagina seguente.
   inspection.next();
-  inspection.paragraph("Materie e Tecniche:", state.general.materials, {
-    showEmpty: true, keepTogether: false,
-  });
-  inspection.y += TYPE.leading * 2;
+  if (hasText(state.general.materials)) {
+    inspection.paragraph("Materie e Tecniche:", "", { showEmpty: true });
+    inspection.paragraph("", state.general.materials, { keepTogether: false });
+    inspection.y += TYPE.leading * 2;
+  }
   historyAndCondition(inspection, state);
   diagnostics(inspection, state);
   priorities(inspection, state);

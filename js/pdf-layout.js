@@ -1,4 +1,5 @@
 import { COMMON, displayDate, isGeneralBold } from "./model.js";
+import { documentText } from "./document-text.js";
 
 /** Unità in punti PDF. Margini di 10,16 mm, come nel Word. */
 export const PAGE = Object.freeze({
@@ -140,9 +141,9 @@ export class PdfReport {
     }
     flush();
   }
-  wrap(value, width, size = TYPE.body, bold = false) {
+  wrap(value, width, size = TYPE.body, bold = false, normalizeLists = true) {
     const result = [];
-    for (const paragraph of clean(value).split("\n")) {
+    for (const paragraph of clean(normalizeLists ? documentText(value) : value).split("\n")) {
       let line = "";
       for (const token of paragraph.match(/\S+\s*|\s+/g) || [""]) {
         if (this.width(line + token, size, bold) <= width) {
@@ -258,6 +259,7 @@ export class PdfReport {
     width,
     { bold = true, boldValue = false, size = TYPE.body, valueSize = size, minHeight = 12.5 } = {},
   ) {
+    if (!hasText(value)) return 0;
     const valueX = x + this.width(label, size, bold) + 5;
     const leading = Math.max(TYPE.leading, singleLeading(valueSize));
     const valueTop = top + (size - valueSize) * 0.905;
@@ -286,6 +288,7 @@ export class PdfReport {
       ["ID Scheda:", this.state.general.id],
       ["Data:", hasText(this.state.general.date) ? displayDate(meta.date) : ""],
     ]) {
+      if (!hasText(value)) continue;
       const valueSize = label === "ID Scheda:" ? 12 : TYPE.body;
       const boldValue = label === "ID Scheda:" && isGeneralBold(this.state, "id");
       const valueWidth = 346.6 - this.width(label, TYPE.body, true) - 5;
@@ -313,7 +316,6 @@ export class PdfReport {
     );
     y += this.label(page, "Operatori:", COMMON.company, x, y, 620);
     y += this.label(page, "Restauratore capofila:", COMMON.operator, x, y, 620);
-    y += 12.5;
     y += this.label(
       page,
       "Interventi autorizzati da:",
@@ -414,6 +416,7 @@ export class Flow {
     value,
     { size = TYPE.body, labelSize = size, indent = 0, boldLabel = true, boldValue = false } = {},
   ) {
+    if (!hasText(value)) return 0;
     const start = label
       ? this.report.width(label, labelSize, boldLabel) + 5
       : 0;
@@ -443,9 +446,9 @@ export class Flow {
       ? this.report.width(label, labelSize, boldLabel) + 5
       : 0;
     const leading = singleLeading(Math.max(size, labelSize));
-    const pending = String(value ?? "").normalize("NFC").replace(/\r\n?/g, "\n")
+    const pending = documentText(value)
       .replace(/ {2,}/g, "\t").split("\n");
-    const wrap = text => this.report.wrap(text, Math.max(30, this.width - indent - start), size, boldValue);
+    const wrap = text => this.report.wrap(text, Math.max(30, this.width - indent - start), size, boldValue, false);
     const height = pending.flatMap(wrap).length * leading + after;
     if (keepTogether && height <= this.freshHeight()) this.ensure(height);
     let labelledPage = null;
@@ -519,10 +522,14 @@ export class Flow {
   }
   table(headers, rows, proportions, { riskColumn = -1, rowFill = null } = {}) {
     if (!rows.length) return;
+    const columns = headers.map((_, i) => i).filter(i => rows.some(row => hasText(row[i])));
+    if (!columns.length) return;
+    headers = columns.map(i => headers[i]);
+    rows = rows.map(row => columns.map(i => row[i]));
+    proportions = columns.map(i => proportions[i]);
+    riskColumn = columns.indexOf(riskColumn);
     const resolutionColumn = headers.findIndex(title => /^risolto in data$/i.test(title));
-    rows = rows.map(row => row.map((value, i) =>
-      i === resolutionColumn && !hasText(value) ? "-" : value));
-    const isBold = (value, i) => i === resolutionColumn && value !== "-";
+    const isBold = (value, i) => i === resolutionColumn && hasText(value);
     const total = proportions.reduce((a, b) => a + b, 0);
     const widths = proportions.map((w) => (w / total) * this.width);
     this.report.beginTable(headers, widths);
@@ -593,9 +600,8 @@ export class Flow {
               this.report.text(
                 this.page,
                 line,
-                i === resolutionColumn && row[i] === "-"
-                  ? xs[i] + (widths[i] - this.report.width(line)) / 2 : xs[i] + 4,
-                this.y + (i === resolutionColumn && row[i] === "-" ? (height - TYPE.body) / 2 : 4) + j * TYPE.leading,
+                xs[i] + 4,
+                this.y + 4 + j * TYPE.leading,
                 { color: i === riskColumn ? riskColor(row[i]) : COLORS.ink,
                   bold: isBold(row[i], i) },
               ),

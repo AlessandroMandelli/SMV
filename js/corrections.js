@@ -1,5 +1,5 @@
 import { windowsForRisk, inheritedRiskSource, syncDiagnosticLinks } from "./model.js";
-import { syncSubjectLinks } from "./subjects.js";
+import { SURFACES, subjectRecord, syncSubjectLinks } from "./subjects.js";
 
 const dataVersions = state => [state, ...state.surveys.map(visit => visit.data)];
 const at = (data, keys) => keys.reduce((value, key) => value?.[key], data);
@@ -42,8 +42,36 @@ export function editField(state, path, value, { correction = false } = {}) {
   const keys = path.split(".");
   if (keys.some(key => ["__proto__", "prototype", "constructor"].includes(key)))
     throw Error("Campo non valido.");
-  if (inheritedRiskSource(state, path)) return;
+  const riskSource = inheritedRiskSource(state, path);
+  if (riskSource) {
+    if (!correction) return false;
+    return editField(state, `diagnosis.${state.diagnosis.indexOf(riskSource)}.risk`, value, { correction });
+  }
+  if (/^conditions\.\d+\.(subject|exposure)$/.test(path)) {
+    if (!correction) return false;
+    const condition = state.conditions[Number(keys[1])];
+    if (!condition) throw Error("Campo non valido.");
+    const exposure = keys[2] === "exposure";
+    const group = exposure ? SURFACES.find(item => item.exposure === value) : null;
+    if (exposure && !group) throw Error("Esposizione non valida.");
+    let subject = state.subjects.find(row => row.id === condition.subjectId);
+    // Anche i rilievi importati senza collegamento acquistano una fonte stabile.
+    if (!subject) {
+      subject = { ...subjectRecord(/estern/i.test(condition.exposure) ? "external" : "internal"), name: condition.subject };
+      for (const data of dataVersions(state)) {
+        const row = data.conditions.find(item => item.id === condition.id);
+        if (!row) continue;
+        data.subjects.push({ ...subject });
+        row.subjectId = subject.id;
+      }
+      subject = state.subjects.find(row => row.id === subject.id);
+    }
+    return editField(state, `subjects.${state.subjects.indexOf(subject)}.${exposure ? "surface" : "name"}`,
+      exposure ? group.key : value, { correction });
+  }
   const property = keys.at(-1);
+  if (keys[0] === "subjects" && property === "surface" && !SURFACES.some(group => group.key === value))
+    throw Error("Superficie non valida.");
   const diagnosis = keys[0] === "diagnosis" && keys.length === 3;
   for (const target of fieldTargets(state, keys, correction)) {
     const { row, current } = target;
