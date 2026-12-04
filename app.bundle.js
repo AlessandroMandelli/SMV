@@ -1,4 +1,4 @@
-/* Schede Restauro 3.6.26 — generato dai sorgenti modulari in js/. */
+/* Schede Restauro 3.6.27 — generato dai sorgenti modulari in js/. */
 (() => {
   // js/road.js
   var ROAD_SIZE = { width: 553, height: 949 };
@@ -29,9 +29,157 @@
     return Math.max(0, Math.min(SECTIONS.length - 1, migrated));
   }
 
+  // js/subjects.js
+  var SURFACES = Object.freeze([
+    { key: "internal", title: "Superfici interne", exposure: "Interna" },
+    { key: "external", title: "Superfici esterne", exposure: "Esterna" }
+  ]);
+  var subjectRecord = (surface = "internal") => ({
+    id: crypto.randomUUID(),
+    surface,
+    name: "",
+    materials: ""
+  });
+  var exposureFor = (subject) => {
+    var _a;
+    return ((_a = SURFACES.find((group) => group.key === (subject == null ? void 0 : subject.surface))) == null ? void 0 : _a.exposure) || "";
+  };
+  var activeSubjects = (state2) => SURFACES.flatMap((group) => (state2.subjects || []).filter((row) => row.surface === group.key && row.name.trim()));
+  var norm = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\([^)]*\)/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  var matchSubject = (rows, value) => {
+    const key = norm(value);
+    return rows.find((row) => norm(row.name) === key) || rows.find((row) => key.startsWith(norm(row.name) + " "));
+  };
+  function migrateSubjects(state2, input) {
+    if (input.subjects !== void 0 && !Array.isArray(input.subjects)) throw Error("Elenco dei soggetti non valido.");
+    if (Array.isArray(input.subjects)) {
+      state2.subjects = input.subjects.map((row) => {
+        if (!row || typeof row.id !== "string" || !row.id || !SURFACES.some((group) => group.key === row.surface) || typeof row.name !== "string" || typeof row.materials !== "string")
+          throw Error("Soggetto JSON non valido.");
+        return { id: row.id, surface: row.surface, name: row.name, materials: row.materials };
+      });
+      if (new Set(state2.subjects.map((row) => row.id)).size !== state2.subjects.length)
+        throw Error("Identificativi dei soggetti duplicati.");
+      state2.materialsNotes = typeof input.materialsNotes === "string" ? input.materialsNotes : "";
+    } else {
+      state2.subjects = [];
+      const add = (name, surface2) => {
+        const id = "legacy-subject-" + surface2 + "-" + encodeURIComponent(norm(name));
+        let row = state2.subjects.find((item) => item.id === id);
+        if (!row) {
+          row = { ...subjectRecord(surface2), id, name };
+          state2.subjects.push(row);
+        }
+        return row;
+      };
+      let surface = "internal";
+      for (const raw of String(state2.general.subject || "").split(/\r?\n/)) {
+        const line = raw.trim().replace(/^[-•]\s*/, "");
+        if (!line) continue;
+        if (/^superfici\s+interne\s*:?$/i.test(line)) {
+          surface = "internal";
+          continue;
+        }
+        if (/^superfici\s+esterne\s*:?$/i.test(line)) {
+          surface = "external";
+          continue;
+        }
+        add(line, surface);
+      }
+      for (const row of state2.conditions) {
+        const name = row.subject || row.exposure.replace(/\s+[-–—]\s+esposizione\b.*$/i, "").trim();
+        let subject = matchSubject(state2.subjects, name);
+        if (!subject && name && !/^esposizione\b|^(interna|esterna)$/i.test(name)) {
+          subject = add(name, /estern/i.test(row.exposure) ? "external" : "internal");
+        }
+        if (subject) {
+          row.subjectId = subject.id;
+          row.subject = subject.name;
+        }
+        row.legacyExposure = row.legacyExposure || row.exposure;
+      }
+      const remaining = [];
+      for (const raw of String(state2.general.materials || "").split(/\r?\n/)) {
+        const line = raw.trim().replace(/^[-•]\s*/, "");
+        if (!line) {
+          if (remaining.length) remaining.push("");
+          continue;
+        }
+        const split = line.indexOf(":");
+        const subject = split >= 0 ? matchSubject(state2.subjects, line.slice(0, split)) : null;
+        if (subject) subject.materials += (subject.materials ? "\n" : "") + line.slice(split + 1).trim();
+        else remaining.push(raw);
+      }
+      state2.materialsNotes = remaining.join("\n").trim();
+    }
+    for (const group of SURFACES)
+      if (!state2.subjects.some((row) => row.surface === group.key)) state2.subjects.push(subjectRecord(group.key));
+    if (state2.conditions.some((row) => row.subjectId && !state2.subjects.some((subject) => subject.id === row.subjectId)))
+      throw Error("Stato conservativo collegato a un soggetto mancante.");
+    syncSubjectLinks(state2);
+  }
+  function syncSubjectLinks(state2, { createConditions = false } = {}) {
+    var _a;
+    const before = JSON.stringify([state2.general.subject, state2.general.materials, state2.conditions]);
+    const rows = activeSubjects(state2);
+    state2.general.subject = SURFACES.map((group) => {
+      const subjects = rows.filter((row) => row.surface === group.key);
+      return subjects.length ? group.title.toUpperCase() + "\n" + subjects.map((row) => "-" + row.name).join("\n") : "";
+    }).filter(Boolean).join("\n\n");
+    state2.general.materials = [rows.filter((row) => row.materials.trim()).map((row) => "-" + row.name + ": " + row.materials).join("\n"), state2.materialsNotes || ""].filter(Boolean).join("\n\n");
+    for (const row of state2.conditions) {
+      const subject = state2.subjects.find((item) => item.id === row.subjectId);
+      if (subject) {
+        row.subject = subject.name;
+        row.exposure = exposureFor(subject);
+      }
+    }
+    if (createConditions) for (const subject of rows) {
+      if (!state2.conditions.some((row) => row.subjectId === subject.id)) state2.conditions.push({
+        id: crypto.randomUUID(),
+        subjectId: subject.id,
+        subject: subject.name,
+        exposure: exposureFor(subject),
+        date: ((_a = state2.survey) == null ? void 0 : _a.date) || state2.general.date,
+        methods: [],
+        assessment: "",
+        legacyExposure: ""
+      });
+    }
+    return before !== JSON.stringify([state2.general.subject, state2.general.materials, state2.conditions]);
+  }
+  function removeSubject(state2, index, { correction = false } = {}) {
+    const row = state2.subjects[index];
+    if (!row) return;
+    const versions = correction ? [state2, ...state2.surveys.map((visit) => visit.data)] : [state2];
+    for (const data of versions) {
+      data.subjects = data.subjects.filter((subject) => subject.id !== row.id);
+      data.conditions = data.conditions.filter((condition) => condition.subjectId !== row.id);
+      syncSubjectLinks(data);
+    }
+    if (!state2.subjects.some((subject) => subject.surface === row.surface)) state2.subjects.push(subjectRecord(row.surface));
+    if (state2.updateBaseline) {
+      const present = new Set(state2.conditions.map((condition) => condition.id));
+      state2.updateBaseline.conditions = state2.updateBaseline.conditions.filter((id) => present.has(id));
+    }
+  }
+
+  // js/photo-stages.js
+  var PHOTO_STAGES = Object.freeze([
+    { key: "before", title: "Prima dell'intervento" },
+    { key: "during", title: "Durante l'intervento" },
+    { key: "after", title: "Dopo l'intervento" }
+  ]);
+  var photoStage = (photo) => PHOTO_STAGES.some((stage) => stage.key === (photo == null ? void 0 : photo.stage)) ? photo.stage : "before";
+  var photoTitle = (stage) => "ATLANTE FOTOGRAFICO - " + stage.title;
+  var photoGroups = (photos) => PHOTO_STAGES.map((stage) => ({
+    ...stage,
+    photos: photos.filter((photo) => photoStage(photo) === stage.key)
+  })).filter((stage) => stage.photos.length);
+
   // js/model.js
   var APP_ID = "schede-restauro";
-  var SCHEMA_VERSION = 2;
+  var SCHEMA_VERSION = 3;
   var COMMON = Object.freeze({
     operator: "Francesco Maria Peron",
     company: "Cr\xF2mo s.c.ar.l.",
@@ -89,6 +237,9 @@
   var historyRecord = () => ({ id: uid(), date: "", action: "" });
   var conditionRecord = () => ({
     id: uid(),
+    subjectId: "",
+    subject: "",
+    legacyExposure: "",
     date: "",
     exposure: "",
     methods: [],
@@ -220,6 +371,8 @@
         maintenance: []
       },
       conditions: [],
+      subjects: [subjectRecord("internal"), subjectRecord("external")],
+      materialsNotes: "",
       diagnosis: [],
       priorities: [],
       inspectionNotes: "",
@@ -287,7 +440,7 @@
   };
   function parseState(input, assets2, { allowIncomplete = false } = {}) {
     var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l;
-    if (!input || input.app !== APP_ID || ![1, SCHEMA_VERSION].includes(input.schemaVersion))
+    if (!input || input.app !== APP_ID || ![1, 2, SCHEMA_VERSION].includes(input.schemaVersion))
       throw Error(
         "JSON non compatibile. Usa una scheda esportata da questa versione. Le bozze precedenti rimangono nel browser."
       );
@@ -359,6 +512,9 @@
       "action"
     ]);
     out.conditions = records2(input.conditions, conditionRecord, [
+      "subjectId",
+      "subject",
+      "legacyExposure",
       "date",
       "exposure",
       "assessment"
@@ -428,7 +584,8 @@
         throw Error("Fotografia JSON non valida.");
       if (!Number.isFinite(p.width) || !Number.isFinite(p.height) || p.width <= 0 || p.height <= 0)
         throw Error("Dimensioni fotografia non valide.");
-      return { id: text(p.id) || uid(), data: p.data, width: p.width, height: p.height, surveyDate: date(p.surveyDate || ((_a2 = input.general) == null ? void 0 : _a2.date)), insertedDate: date(p.insertedDate || p.surveyDate || ((_b2 = input.general) == null ? void 0 : _b2.date)), caption: text(p.caption) };
+      if (p.stage && !["before", "during", "after"].includes(p.stage)) throw Error("Sezione fotografica non valida.");
+      return { id: text(p.id) || uid(), data: p.data, width: p.width, height: p.height, surveyDate: date(p.surveyDate || ((_a2 = input.general) == null ? void 0 : _a2.date)), insertedDate: date(p.insertedDate || p.surveyDate || ((_b2 = input.general) == null ? void 0 : _b2.date)), caption: text(p.caption), stage: photoStage(p) };
     };
     out.photos = arr(input.photos).map(photo);
     out.photoArchive = arr(input.photoArchive || []).map(photo);
@@ -447,6 +604,7 @@
       notes: text(value == null ? void 0 : value.notes)
     });
     out.survey = survey(input.survey, { date: out.general.date });
+    migrateSubjects(out, input);
     const photoById = new Map([...out.photoArchive, ...out.photos].map((p) => [p.id, p]));
     out.surveys = arr(input.surveys || []).map((entry) => {
       const meta = survey(entry);
@@ -459,6 +617,8 @@
         {
           ...out,
           ...entry.data,
+          subjects: entry.data.subjects,
+          materialsNotes: entry.data.materialsNotes,
           photos,
           survey: meta,
           surveys: [],
@@ -482,6 +642,7 @@
             id,
             caption: text(p.caption),
             insertedDate: date(p.insertedDate),
+            stage: photoStage(p),
             surveyDate: date(p.surveyDate || meta.date)
           };
         });
@@ -513,6 +674,7 @@
       out.updateBaseline = {
         conditions: ids("conditions"),
         diagnosis: ids("diagnosis"),
+        subjects: baseline.subjects ? ids("subjects") : out.subjects.map((row) => row.id),
         restorations: ids("restorations"),
         maintenance: ids("maintenance"),
         actions: ids("actions"),
@@ -532,6 +694,8 @@
   function surveyData(state2, { clone = true } = {}) {
     const keys = [
       "general",
+      "subjects",
+      "materialsNotes",
       "history",
       "conditions",
       "diagnosis",
@@ -542,7 +706,7 @@
     ];
     const data = Object.fromEntries(keys.map((key) => [key, state2[key]]));
     data.photoIds = state2.photos.map((p) => p.id);
-    data.photoDetails = state2.photos.map(({ id, caption = "", insertedDate = "", surveyDate = "" }) => ({ id, caption, insertedDate, surveyDate }));
+    data.photoDetails = state2.photos.map(({ id, caption = "", insertedDate = "", surveyDate = "", stage = "before" }) => ({ id, caption, insertedDate, surveyDate, stage }));
     return clone ? structuredClone(data) : data;
   }
 
@@ -580,6 +744,7 @@
       throw Error("Il nuovo sopralluogo non pu\xF2 precedere quello gi\xE0 registrato.");
     registerSurvey(state2);
     state2.updateBaseline = {
+      subjects: state2.subjects.map((row) => row.id),
       conditions: state2.conditions.map((r) => r.id),
       diagnosis: state2.diagnosis.map((r) => r.id),
       restorations: state2.history.restorations.map((r) => r.id),
@@ -608,7 +773,7 @@
     return ((_a = baselineIndexes.get(baseline)[collection]) == null ? void 0 : _a.has(id)) || false;
   }
   function lockedPath(state2, path) {
-    var _a, _b, _c, _d, _e, _f, _g, _h;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i;
     const baseline = state2.updateBaseline;
     const [group, index, key, actionIndex] = path.split(".");
     if (group === "general" && Object.hasOwn(((_a = state2.assetSnapshot) == null ? void 0 : _a.fixed) || {}, index)) return true;
@@ -616,14 +781,16 @@
     if (group === "diagnosis" && key === "actions" && ((_b = state2.diagnosis[index]) == null ? void 0 : _b.resolvedDate)) return true;
     if (!baseline) return false;
     if (group === "general") return true;
-    if (group === "priorities") return wasPresent(baseline, "priorities", (_c = state2.priorities[index]) == null ? void 0 : _c.id);
+    if (group === "subjects") return wasPresent(baseline, "subjects", (_c = state2.subjects[index]) == null ? void 0 : _c.id);
+    if (group === "materialsNotes") return true;
+    if (group === "priorities") return wasPresent(baseline, "priorities", (_d = state2.priorities[index]) == null ? void 0 : _d.id);
     if (group === "immediate" && index === "records")
-      return wasPresent(baseline, "immediate", (_d = state2.immediate.records[key]) == null ? void 0 : _d.id);
-    if (group === "conditions") return wasPresent(baseline, "conditions", (_e = state2.conditions[index]) == null ? void 0 : _e.id);
-    if (group === "history") return wasPresent(baseline, index, (_g = (_f = state2.history[index]) == null ? void 0 : _f[key]) == null ? void 0 : _g.id);
+      return wasPresent(baseline, "immediate", (_e = state2.immediate.records[key]) == null ? void 0 : _e.id);
+    if (group === "conditions") return wasPresent(baseline, "conditions", (_f = state2.conditions[index]) == null ? void 0 : _f.id);
+    if (group === "history") return wasPresent(baseline, index, (_h = (_g = state2.history[index]) == null ? void 0 : _g[key]) == null ? void 0 : _h.id);
     if (group === "diagnosis") {
       const row = state2.diagnosis[index];
-      if (key === "actions") return wasPresent(baseline, "actions", (_h = row == null ? void 0 : row.actions[actionIndex]) == null ? void 0 : _h.id);
+      if (key === "actions") return wasPresent(baseline, "actions", (_i = row == null ? void 0 : row.actions[actionIndex]) == null ? void 0 : _i.id);
       if (key === "resolvedAction") return wasPresent(baseline, "resolved", row == null ? void 0 : row.id);
       return key !== "resolvedDate" && wasPresent(baseline, "diagnosis", row == null ? void 0 : row.id);
     }
@@ -636,6 +803,7 @@
       return !!photo && state2.surveys.some((visit) => visit.id !== state2.survey.id && visit.data.photoIds.includes(photo.id));
     }
     const paths = {
+      "remove-subject": `subjects.${i}.name`,
       "remove-diagnosis": `diagnosis.${i}.area`,
       "remove-condition": `conditions.${i}.exposure`,
       "remove-history": `history.${key}.${i}.action`,
@@ -670,7 +838,7 @@
     const images = photoIndex(state2), seen = /* @__PURE__ */ new Set(), photos = [];
     for (const visit of surveyEntries(state2)) {
       for (const photo of photosForSurvey(visit.data, images)) {
-        const key = JSON.stringify([photo.id, photo.caption, photo.insertedDate]);
+        const key = JSON.stringify([photo.id, photo.caption, photo.insertedDate, photoStage(photo)]);
         if (seen.has(key)) continue;
         seen.add(key);
         photos.push({ ...photo, surveyDate: visit.date });
@@ -1414,11 +1582,12 @@
         height: image.naturalHeight
       });
     }
+    migrateSubjects(out, { ...out, subjects: void 0 });
     return applyFixed(out, assets2, { initialize: false });
   }
 
   // js/config.js
-  var VERSION = "3.6.26";
+  var VERSION = "3.6.27";
   var PWA_URL = "https://alessandromandelli.github.io/SMV/";
 
   // js/pdf-layout.js
@@ -1811,36 +1980,37 @@
       if (!showEmpty && !hasText(value)) return;
       const start = label2 ? this.report.width(label2, labelSize, boldLabel) + 5 : 0;
       const leading = Math.max(size, labelSize) * 1.2;
-      const lines = this.report.wrap(
-        value,
-        Math.max(30, this.width - indent - start),
-        size,
-        boldValue
-      );
-      const height = lines.length * leading + after;
+      const pending = String(value ?? "").normalize("NFC").replace(/\r\n?/g, "\n").replace(/ {2,}/g, "	").split("\n");
+      const wrap = (text) => this.report.wrap(text, Math.max(30, this.width - indent - start), size, boldValue);
+      const height = pending.flatMap(wrap).length * leading + after;
       if (keepTogether && height <= this.freshHeight()) this.ensure(height);
-      let offset = 0;
-      while (offset < lines.length) {
+      let labelledPage = null;
+      while (pending.length) {
         if (this.y + leading > PAGE.bottom) this.next();
-        const count = Math.max(1, Math.floor((PAGE.bottom - this.y) / leading));
-        if (label2)
-          this.report.text(this.page, label2, this.x + indent, this.y, {
-            size: labelSize,
-            bold: boldLabel
-          });
-        lines.slice(offset, offset + count).forEach(
-          (line, i) => this.report.text(
-            this.page,
-            line,
-            this.x + indent + start,
-            this.y + i * leading,
-            { size, color, bold: boldValue }
-          )
-        );
-        const taken = Math.min(count, lines.length - offset);
-        this.y += taken * leading;
-        offset += taken;
-        if (offset < lines.length) this.next();
+        const lines = wrap(pending[0]);
+        const count = Math.min(lines.length, Math.max(1, Math.floor((PAGE.bottom - this.y) / leading)));
+        if (label2 && labelledPage !== this.page) {
+          this.report.text(this.page, label2, this.x + indent, this.y, { size: labelSize, bold: boldLabel });
+          labelledPage = this.page;
+        }
+        lines.slice(0, count).forEach((line, i) => this.report.text(
+          this.page,
+          line,
+          this.x + indent + start,
+          this.y + i * leading,
+          { size, color, bold: boldValue }
+        ));
+        this.y += count * leading;
+        if (count === lines.length) pending.shift();
+        else {
+          let consumed = 0;
+          for (const line of lines.slice(0, count)) {
+            const at2 = pending[0].indexOf(line, consumed);
+            consumed = (at2 < 0 ? consumed : at2) + line.length;
+            while (/^[ \t]$/.test(pending[0][consumed] || "")) consumed++;
+          }
+          pending[0] = pending[0].slice(consumed);
+        }
       }
       this.y += after;
     }
@@ -2018,7 +2188,6 @@
   var HISTORY_TITLE = "3. STORICO MANUTENTIVO";
   var CONDITION_TITLE = "4. STATO CONSERVATIVO ATTUALE";
   var DIAGNOSIS_TITLE = "5. DIAGNOSTICA DEL DEGRADO E PRIORIT\xC0 DI INTERVENTO";
-  var PHOTO_TITLE = "6. ATLANTE FOTOGRAFICO";
   var IMMEDIATE_TITLE = "INTERVENTI ESEGUITI";
   var PREVENTIVE_TITLE = "AZIONI PREVENTIVE";
   var actionHasContent = (action) => Object.entries(action).some(([key, value]) => key !== "id" && hasText(value));
@@ -2104,7 +2273,8 @@
     flow.y = Math.max(flow.firstColumn ? top + 150.5 : flow.y + 8, flow.y + 12);
     flow.section("2. SOGGETTO E DATI TECNICO-DIMENSIONALI", 18);
     flow.paragraph("Soggetto:", state2.general.subject, {
-      showEmpty: true
+      showEmpty: true,
+      keepTogether: false
     });
     flow.ensure(18);
     const dimensions = [
@@ -2125,7 +2295,8 @@
     });
     flow.y += max;
     flow.paragraph("Materie e Tecniche:", state2.general.materials, {
-      showEmpty: true
+      showEmpty: true,
+      keepTogether: false
     });
     const frame = { x: 428.8, top: 28.8, width: 334.4, height: 523.2 };
     report.rect(page, frame.x, frame.top, frame.width, frame.height, {
@@ -2203,14 +2374,16 @@
     }
     flow.section(CONDITION_TITLE, 18);
     for (const row of state2.conditions.filter(
-      (r) => [r.exposure, r.assessment].some(hasText) || r.methods.length
+      (r) => [r.subject, r.exposure, r.assessment].some(hasText) || r.methods.length
     )) {
-      const height = (row.date ? flow.paragraphHeight("Data del rilievo:", displayDate(row.date)) : 0) + flow.paragraphHeight("Esposizione:", row.exposure) + flow.paragraphHeight("Valutazione Sintetica:", row.assessment) + (row.methods.length ? 22 : 0);
+      const methodHeight = Math.max(22, flow.report.choiceLines(METHODS, flow.width - 124).length * 16 + 6);
+      const height = flow.paragraphHeight("Data del rilievo:", displayDate(row.date)) + flow.paragraphHeight("Soggetto:", row.subject) + flow.paragraphHeight("Esposizione:", row.exposure) + flow.paragraphHeight("Valutazione Sintetica:", row.assessment) + methodHeight;
       flow.ensure(Math.min(height, flow.freshHeight()));
-      flow.paragraph("Data del rilievo:", displayDate(row.date));
-      flow.paragraph("Esposizione:", row.exposure, {});
-      if (row.methods.length) {
-        flow.ensure(22);
+      flow.paragraph("Data del rilievo:", displayDate(row.date), { showEmpty: true });
+      flow.paragraph("Soggetto:", row.subject, { showEmpty: true });
+      flow.paragraph("Esposizione:", row.exposure, { showEmpty: true });
+      {
+        flow.ensure(methodHeight);
         flow.report.text(flow.page, "Metodologia Ispezione:", flow.x, flow.y, {
           bold: true
         });
@@ -2222,9 +2395,11 @@
           flow.y,
           flow.width - 124
         );
-        flow.y += 22;
+        flow.y += methodHeight;
       }
-      flow.paragraph("Valutazione Sintetica:", row.assessment, {});
+      flow.paragraph("Valutazione Sintetica:", row.assessment, {
+        showEmpty: true
+      });
       flow.y += 6;
     }
   }
@@ -2352,53 +2527,50 @@
   async function photographs(flow, state2) {
     var _a;
     const photos = allPhotos(state2);
-    if (!photos.length) flow.section(PHOTO_TITLE);
     flow.box("Note aggiuntive:", state2.inspectionNotes, { minHeight: 60, anchorBottom: true });
     if (!photos.length) return;
-    flow.next();
-    flow.section(PHOTO_TITLE);
     const r = flow.report, gap = 12, width = (BODY_WIDTH - gap) / 2;
     const dated = surveyEntries(state2).length > 1;
-    const groups = dated ? [...new Set(photos.map((p) => p.surveyDate || ""))].map((date) => ({ date, photos: photos.filter((p) => (p.surveyDate || "") === date) })) : [{ date: "", photos }];
-    let pageIndex = 0;
-    for (const group of groups) {
-      const top = dated ? 82 : 65;
-      const height = (PAGE.bottom - top - gap) / 2;
-      const slots = [];
-      for (const photo of group.photos) {
-        const lines = ((_a = photo.caption) == null ? void 0 : _a.trim()) ? r.wrap(photo.caption, width) : [];
-        const limit = Math.max(1, Math.floor((height - 65) / TYPE.leading));
-        slots.push({ photo, lines: lines.slice(0, limit), first: true });
-        const continuation = Math.floor((height - 25) / TYPE.leading);
-        for (let i = limit; i < lines.length; i += continuation)
-          slots.push({ photo, lines: lines.slice(i, i + continuation), first: false });
-      }
-      for (let offset = 0; offset < slots.length; offset += 4) {
-        if (pageIndex++) {
-          flow.next();
-          flow.section(PHOTO_TITLE);
+    for (const stage of photoGroups(photos)) {
+      const photos2 = stage.photos;
+      const groups = dated ? [...new Set(photos2.map((p) => p.surveyDate || ""))].map((date) => ({ date, photos: photos2.filter((p) => (p.surveyDate || "") === date) })) : [{ date: "", photos: photos2 }];
+      for (const group of groups) {
+        const top = dated ? 82 : 65;
+        const height = (PAGE.bottom - top - gap) / 2;
+        const slots = [];
+        for (const photo of group.photos) {
+          const lines = ((_a = photo.caption) == null ? void 0 : _a.trim()) ? r.wrap(photo.caption, width) : [];
+          const limit = Math.max(1, Math.floor((height - 65) / TYPE.leading));
+          slots.push({ photo, lines: lines.slice(0, limit), first: true });
+          const continuation = Math.floor((height - 25) / TYPE.leading);
+          for (let i = limit; i < lines.length; i += continuation)
+            slots.push({ photo, lines: lines.slice(i, i + continuation), first: false });
         }
-        if (dated) r.text(flow.page, "Sopralluogo del " + displayDate(group.date), PAGE.margin, 57, { bold: true });
-        for (const [slot, item] of slots.slice(offset, offset + 4).entries()) {
-          const { photo, lines, first } = item;
-          const x = PAGE.margin + slot % 2 * (width + gap), y = top + Math.floor(slot / 2) * (height + gap);
-          let textTop = y;
-          if (first) {
-            const image = await r.photoImage(photo);
-            const imageHeight = height - (lines.length + 1) * TYPE.leading - 8;
-            const scale = Math.min(width / image.width, imageHeight / image.height);
-            r.image(
-              flow.page,
-              image,
-              x + (width - image.width * scale) / 2,
-              y + (imageHeight - image.height * scale) / 2,
-              image.width * scale,
-              image.height * scale
-            );
-            textTop = y + imageHeight + 5;
+        for (let offset = 0; offset < slots.length; offset += 4) {
+          flow.next();
+          flow.section(photoTitle(stage));
+          if (dated) r.text(flow.page, "Sopralluogo del " + displayDate(group.date), PAGE.margin, 57, { bold: true });
+          for (const [slot, item] of slots.slice(offset, offset + 4).entries()) {
+            const { photo, lines, first } = item;
+            const x = PAGE.margin + slot % 2 * (width + gap), y = top + Math.floor(slot / 2) * (height + gap);
+            let textTop = y;
+            if (first) {
+              const image = await r.photoImage(photo);
+              const imageHeight = height - (lines.length + 1) * TYPE.leading - 8;
+              const scale = Math.min(width / image.width, imageHeight / image.height);
+              r.image(
+                flow.page,
+                image,
+                x + (width - image.width * scale) / 2,
+                y + (imageHeight - image.height * scale) / 2,
+                image.width * scale,
+                image.height * scale
+              );
+              textTop = y + imageHeight + 5;
+            }
+            r.text(flow.page, (first ? "Inserita il " : "Didascalia (segue) \xB7 ") + displayDate(photo.insertedDate || photo.surveyDate), x, textTop);
+            lines.forEach((line, i) => r.text(flow.page, line, x, textTop + (i + 1) * TYPE.leading));
           }
-          r.text(flow.page, (first ? "Inserita il " : "Didascalia (segue) \xB7 ") + displayDate(photo.insertedDate || photo.surveyDate), x, textTop);
-          lines.forEach((line, i) => r.text(flow.page, line, x, textTop + (i + 1) * TYPE.leading));
         }
       }
     }
@@ -2413,6 +2585,7 @@
     const dated = surveyEntries(state2).length > 1;
     flow.section(IMMEDIATE_TITLE, rows.length ? 20 : 0);
     rows.forEach((row) => {
+      var _a;
       const headers = ["ID", "Macro-Area", "Elemento", "Patologia", "Cause principali", "Eseguito in data"];
       const values = [
         row.reference,
@@ -2426,12 +2599,12 @@
       const total = weights.reduce((sum, width) => sum + width, 0);
       const widths = weights.map((width) => width / total * flow.width - 8);
       const tableHeight = Math.max(20, ...headers.map((text, i) => report.wrap(text, widths[i], 9.5, true).length * 11.4 + 8)) + Math.max(...values.map((text, i) => report.wrap(text, widths[i]).length)) * TYPE.leading + 20;
-      const height = tableHeight + (dated ? flow.paragraphHeight("Sopralluogo:", displayDate(row.surveyDate)) : 0) + (hasText(row.action) ? flow.paragraphHeight("Azioni condotte in loco:", row.action) : 0) + 12;
+      const height = tableHeight + (dated ? flow.paragraphHeight("Sopralluogo:", displayDate(row.surveyDate)) : 0) + (hasText(row.action) ? flow.paragraphHeight("Azioni condotte in loco:", row.action.trimStart()) : 0) + 12;
       const keepTogether = height <= flow.freshHeight();
       flow.ensure(keepTogether ? height : 18);
       if (dated) flow.paragraph("Sopralluogo:", displayDate(row.surveyDate), { keepTogether });
       flow.table(headers, [values], weights);
-      flow.paragraph("Azioni condotte in loco:", row.action, { keepTogether });
+      flow.paragraph("Azioni condotte in loco:", (_a = row.action) == null ? void 0 : _a.trimStart(), { keepTogether });
       flow.y += 12;
     });
     flow.box("Note aggiuntive:", state2.immediate.notes, {
@@ -2440,10 +2613,11 @@
     });
   }
   function actionPackage(flow, action) {
+    var _a;
     const r = flow.report;
     const entries = [
       ["Descrizione:", action.description, 0],
-      ["Azione:", action.action, 1],
+      ["Azione:", (_a = action.action) == null ? void 0 : _a.trimStart(), 1],
       ["Obiettivo:", action.objective, 1],
       ["Operatore:", action.operator, 1]
     ].filter(([, value]) => hasText(value));
@@ -2658,13 +2832,29 @@
   var any = (row, keys) => keys.some((key) => filled(row[key]));
   var actionFilled = (action) => Object.entries(action).some(([key, value]) => key !== "id" && filled(value));
   var riskColor2 = (risk) => ({ ALTO: "FF0000", MEDIO: "AA8000", BASSO: "138138" })[risk] || "1E3232";
+  var PARAGRAPH = "<!--new-paragraph-->";
   function run(value, { bold = false, size = 19, color = "1E3232", font = "Arial", position } = {}) {
-    const text = String(value ?? "").normalize("NFC").replace(/\r\n?/g, "\n").replace(/ {2,}/g, "	").split(/(\n|\t)/).map(
-      (part) => part === "\n" ? "<w:br/>" : part === "	" ? "<w:tab/>" : `<w:t xml:space="preserve">${esc(part)}</w:t>`
-    ).join("");
-    return `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/><w:color w:val="${color}"/>${bold ? "<w:b/>" : ""}${position === void 0 ? "" : `<w:position w:val="${position}"/>`}</w:rPr>${text}</w:r>`;
+    return String(value ?? "").normalize("NFC").replace(/\r\n?/g, "\n").split("\n").map((line) => {
+      const text = line.replace(/ {2,}/g, "	").split(/(\t)/).map((part) => part === "	" ? "<w:tab/>" : `<w:t xml:space="preserve">${esc(part)}</w:t>`).join("");
+      return `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/><w:color w:val="${color}"/>${bold ? "<w:b/>" : ""}${position === void 0 ? "" : `<w:position w:val="${position}"/>`}</w:rPr>${text}</w:r>`;
+    }).join(PARAGRAPH);
   }
   function para(content2 = "", { keep = false, keepLines = false, after = 90, before = 0, align = "left", shade, bullet = -1, style, separator = false, line, exactLine = false, indent = 0, tabs = [] } = {}) {
+    if (content2.includes(PARAGRAPH)) return content2.split(PARAGRAPH).map((part, index, parts) => para(part, {
+      keep: keep || keepLines && index < parts.length - 1,
+      keepLines,
+      after: index < parts.length - 1 ? 0 : after,
+      before: index ? 0 : before,
+      align,
+      shade,
+      bullet,
+      style,
+      separator,
+      line,
+      exactLine,
+      indent,
+      tabs
+    })).join("");
     const imageHeight = content2.match(/<wp:extent[^>]*cy="(\d+)"/);
     const spacing = imageHeight ? `w:line="${Math.ceil(Number(imageHeight[1]) / 635 + 40)}" w:lineRule="atLeast"` : line ? `w:line="${Math.round(line * 20)}" w:lineRule="${exactLine ? "exact" : "atLeast"}"` : 'w:line="228" w:lineRule="auto"';
     const stops = tabs.length ? `<w:tabs>${tabs.map((tab) => `<w:tab w:val="${tab.align}" w:pos="${tab.position}"/>`).join("")}</w:tabs>` : "";
@@ -2683,11 +2873,11 @@
     widths[widths.length - 1] += total - widths.reduce((a, b) => a + b, 0);
     return widths;
   }
-  function table(rows, widths, { border = true, headers = false, stripe = headers, keepRows = true, padding = 70, shade, borderColor = "D9DDDD", minHeight = 0, bottom = false } = {}) {
+  function table(rows, widths, { border = true, headers = false, stripe = headers, keepRows = true, padding = 70, shade, borderColor = "D9DDDD", minHeight = 0, bottom = false, mapFloat = false } = {}) {
     const borders = ["top", "left", "bottom", "right", "insideH", "insideV"].map(
       (side) => `<w:${side} w:val="${border ? "single" : "nil"}" w:sz="4" w:color="${borderColor}"/>`
     ).join("");
-    const position = bottom ? '<w:tblpPr w:horzAnchor="margin" w:vertAnchor="margin" w:tblpX="0" w:tblpYSpec="bottom" w:topFromText="120" w:bottomFromText="0" w:leftFromText="0" w:rightFromText="0"/><w:tblOverlap w:val="never"/>' : "";
+    const position = mapFloat ? '<w:tblpPr w:horzAnchor="margin" w:vertAnchor="margin" w:tblpX="8000" w:tblpY="0" w:leftFromText="576" w:rightFromText="0" w:topFromText="0" w:bottomFromText="0"/><w:tblOverlap w:val="never"/>' : bottom ? '<w:tblpPr w:horzAnchor="margin" w:vertAnchor="margin" w:tblpX="0" w:tblpYSpec="bottom" w:topFromText="120" w:bottomFromText="0" w:leftFromText="0" w:rightFromText="0"/><w:tblOverlap w:val="never"/>' : "";
     const body = rows.map((row, index) => {
       let column = 0;
       const cells = row.map((value) => {
@@ -2813,11 +3003,11 @@
     }
     let left = heading("SCHEDA DI ISPEZIONE PERIODICA", g.date, true) + band("1. IDENTIFICAZIONE DEL BENE");
     for (const [title, value, key] of [["Oggetto:", g.object, "object"], ["Cronologia:", g.chronology], ["Autore:", g.author], ["Quota s.l.m.:", measureText(g.altitude)], ["Distanza Santuario:", measureText(g.distance)], ["Complesso:", g.complex], ["Ente Proprietario:", g.owner]]) left += label(title, value, { always: true, boldValue: isGeneralBold(state2, key) });
-    left += band("2. SOGGETTO E DATI TECNICO-DIMENSIONALI") + label("Soggetto:", g.subject, { always: true });
-    left += label("Dimensioni:", `H: ${measureText(g.height)}		L: ${measureText(g.width)}		P: ${measureText(g.depth)}`, { always: true });
-    left += label("Materie e Tecniche:", g.materials, { always: true });
-    const right = table([[para(run("LOCALIZZAZIONE BENE", { bold: true, size: 22, color: "005B60" }), { align: "center", after: 120 }) + para(image(map, DOCUMENT_MAP_WIDTH, DOCUMENT_MAP_WIDTH * ROAD_SIZE.height / ROAD_SIZE.width, "Planimetria del bene selezionato"), { align: "center", after: 0 })]], [6688], { borderColor: "005B60", shade: "F8FAF9", padding: 80, minHeight: 1e4 });
-    let body = table([[left, "", right]], [7424, 576, 6688], { border: false, padding: 0, keepRows: false });
+    left += band("2. SOGGETTO E DATI TECNICO-DIMENSIONALI") + label("Soggetto:", "", { always: true, keep: true }) + para(run(g.subject));
+    left += blank() + label("Dimensioni:", `H: ${measureText(g.height)}		L: ${measureText(g.width)}		P: ${measureText(g.depth)}`, { always: true });
+    left += blank() + label("Materie e Tecniche:", "", { always: true, keep: true }) + para(run(g.materials));
+    const right = table([[para(run("LOCALIZZAZIONE BENE", { bold: true, size: 22, color: "005B60" }), { align: "center", after: 120 }) + para(image(map, DOCUMENT_MAP_WIDTH, DOCUMENT_MAP_WIDTH * ROAD_SIZE.height / ROAD_SIZE.width, "Planimetria del bene selezionato"), { align: "center", after: 0 })]], [6688], { borderColor: "005B60", shade: "F8FAF9", padding: 80, minHeight: 1e4, mapFloat: true });
+    let body = right + left;
     body += pageBreak() + band("3. STORICO MANUTENTIVO");
     for (const [key, title] of [["restorations", "Interventi di RESTAURO precedenti"], ["maintenance", "Interventi di MANUTENZIONE precedenti"]]) {
       const rows = state2.history[key].filter((row) => any(row, ["date", "action"]));
@@ -2828,11 +3018,9 @@
       }
     }
     body += band("4. STATO CONSERVATIVO ATTUALE");
-    for (const row of state2.conditions.filter((row2) => any(row2, ["exposure", "assessment"]) || row2.methods.length)) {
-      body += label("Data del rilievo:", displayDate(row.date), { keep: true });
-      body += label("Esposizione:", row.exposure);
-      if (row.methods.length) body += para(run("Metodologia Ispezione: ", { bold: true }) + choices(METHODS, row.methods));
-      body += label("Valutazione Sintetica:", row.assessment) + blank();
+    for (const row of state2.conditions.filter((row2) => any(row2, ["subject", "exposure", "assessment"]) || row2.methods.length)) {
+      const content2 = label("Data del rilievo:", displayDate(row.date), { always: true, keep: true, keepLines: true }) + label("Soggetto:", row.subject, { always: true, keep: true, keepLines: true }) + label("Esposizione:", row.exposure, { always: true, keep: true, keepLines: true }) + para(run("Metodologia Ispezione: ", { bold: true }) + choices(METHODS, row.methods), { keep: true, keepLines: true }) + label("Valutazione Sintetica:", row.assessment, { always: true, keepLines: true });
+      body += table([[content2]], [WIDTH], { border: false, padding: 0 }) + blank();
     }
     body += band("5. DIAGNOSTICA DEL DEGRADO E PRIORIT\xC0 DI INTERVENTO");
     body += dataTable(["ID", "Macro-Area", "Elemento", "Patologia Riscontrata", "Cause Principali", "Livello di Rischio", "Data del rilievo", "Risolto in data"], state2.diagnosis.filter(diagnosisHasContent).map((row) => [row.reference, row.area, row.element, row.pathology, row.causes, row.risk, displayDate(row.detectedDate), displayDate(row.resolvedDate)]), [700, 1700, 1700, 3100, 2700, 1500, 1500, 1500]);
@@ -2848,22 +3036,24 @@
     }
     const visits = surveyEntries(state2);
     const photos = allPhotos(state2);
-    if (!photos.length) body += band("6. ATLANTE FOTOGRAFICO", false);
     body += note(state2.inspectionNotes);
-    for (let offset = 0; offset < photos.length; offset += 4) {
-      body += pageBreak();
-      const rows = [[{ content: band("6. ATLANTE FOTOGRAFICO"), span: 2, shade: "FFFFFF" }]];
-      const cells = [];
-      for (const photo of photos.slice(offset, offset + 4)) {
-        const extension = photo.data.startsWith("data:image/png") ? "png" : "jpg";
-        const id = addImage(photo.data.split(",")[1], extension, true);
-        const scale = Math.min(345 / photo.width, 185 / photo.height);
-        const dates = run("Inserita il ", { bold: true }) + run(displayDate(photo.insertedDate || photo.surveyDate)) + (visits.length > 1 ? run("	Sopralluogo del ", { bold: true }) + run(displayDate(photo.surveyDate)) : "");
-        cells.push(para(image(id, photo.width * scale, photo.height * scale, "Fotografia del bene"), { align: "center", after: 40 }) + para(dates, { after: 40 }) + (filled(photo.caption) ? para(run(photo.caption), { after: 80 }) : ""));
+    for (const stage of photoGroups(photos)) {
+      const photos2 = stage.photos;
+      for (let offset = 0; offset < photos2.length; offset += 4) {
+        body += pageBreak();
+        const rows = [[{ content: band(photoTitle(stage)), span: 2, shade: "FFFFFF" }]];
+        const cells = [];
+        for (const photo of photos2.slice(offset, offset + 4)) {
+          const extension = photo.data.startsWith("data:image/png") ? "png" : "jpg";
+          const id = addImage(photo.data.split(",")[1], extension, true);
+          const scale = Math.min(345 / photo.width, 185 / photo.height);
+          const dates = run("Inserita il ", { bold: true }) + run(displayDate(photo.insertedDate || photo.surveyDate)) + (visits.length > 1 ? run("	Sopralluogo del ", { bold: true }) + run(displayDate(photo.surveyDate)) : "");
+          cells.push(para(image(id, photo.width * scale, photo.height * scale, "Fotografia del bene"), { align: "center", after: 40 }) + para(dates, { after: 40 }) + (filled(photo.caption) ? para(run(photo.caption), { after: 80 }) : ""));
+        }
+        while (cells.length % 2) cells.push(blank());
+        for (let index = 0; index < cells.length; index += 2) rows.push(cells.slice(index, index + 2));
+        body += table(rows, [WIDTH / 2, WIDTH / 2], { border: false, headers: true, stripe: false, padding: 90 });
       }
-      while (cells.length % 2) cells.push(blank());
-      for (let index = 0; index < cells.length; index += 2) rows.push(cells.slice(index, index + 2));
-      body += table(rows, [WIDTH / 2, WIDTH / 2], { border: false, headers: true, stripe: false, padding: 90 });
     }
     const sectionProperties = () => `<w:sectPr><w:footerReference w:type="default" r:id="footerDefault"/><w:type w:val="nextPage"/><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/><w:pgMar w:top="576" w:right="576" w:bottom="1120" w:left="576" w:header="180" w:footer="179"/></w:sectPr>`;
     const sectionBreak = () => `<w:p><w:pPr>${sectionProperties()}</w:pPr></w:p>`;
@@ -2993,7 +3183,7 @@
     }
     return `<p><strong>${labels[key] || key}:</strong> ${content(value)}</p>`;
   }
-  function card(row, keys = Object.keys(row).filter((key) => !["id", "diagnosisId"].includes(key) && typeof row[key] === "string" && row[key].trim())) {
+  function card(row, keys = Object.keys(row).filter((key) => !["id", "diagnosisId", "subjectId", "legacyExposure"].includes(key) && typeof row[key] === "string" && row[key].trim())) {
     var _a;
     const methods = ((_a = row.methods) == null ? void 0 : _a.length) ? `<p><strong>Metodologia ispezione:</strong> ${content(row.methods.join(", "))}</p>` : "";
     return `<div class="history-record">${keys.map((key) => field(key, row[key])).join("")}${methods}</div>`;
@@ -3026,7 +3216,7 @@
         return data.diagnosis.map((row) => card(row, ["reference", "area", "element", "pathology", "causes", "risk", "detectedDate", "resolvedDate"])).join("") + `<h3>Indice di priorit\xE0</h3>${priorities2(data)}${note2(data.inspectionNotes)}`;
       case "photos": {
         const photos = photosForSurvey(data, images);
-        return photos.length ? `<div class="photo-grid">${photos.map((photo) => `<article><img loading="lazy" src="${escape(photo.data)}" alt="Fotografia del sopralluogo"><p>Inserita il ${content(displayDate(photo.insertedDate || photo.surveyDate))}</p><p>${content(photo.caption)}</p></article>`).join("")}</div>` : "<p>Nessuna fotografia inserita.</p>";
+        return photos.length ? photoGroups(photos).map((stage) => `<h3>${escape(photoTitle(stage))}</h3><div class="photo-grid">${stage.photos.map((photo) => `<article><img loading="lazy" src="${escape(photo.data)}" alt="Fotografia del sopralluogo"><p>Inserita il ${content(displayDate(photo.insertedDate || photo.surveyDate))}</p><p>${content(photo.caption)}</p></article>`).join("")}</div>`).join("") : "<p>Nessuna fotografia inserita.</p>";
       }
       case "immediate": {
         const references = new Map(data.diagnosis.map((row) => [row.id, row.reference]));
@@ -3191,6 +3381,7 @@
       const data = visit.data;
       let row, parent;
       if (keys[0] === "general") row = data.general;
+      else if (keys[0] === "materialsNotes") row = data;
       else if (keys[0] === "photos")
         row = data.photoDetails.find((photo) => photo.id === current.id);
       else if (keys[0] === "diagnosis" && keys[2] === "actions") {
@@ -3237,6 +3428,10 @@
     if (keys[0] === "general" && Object.hasOwn(((_a = state2.assetSnapshot) == null ? void 0 : _a.fixed) || {}, property))
       state2.assetSnapshot.fixed[property] = value;
     if (path === "general.date" && !state2.updateBaseline && !state2.surveys.some((visit) => visit.id !== state2.survey.id)) state2.survey.date = value;
+    if (keys[0] === "subjects" || path === "materialsNotes") {
+      syncSubjectLinks(state2, { createConditions: true });
+      if (correction) for (const visit of state2.surveys) syncSubjectLinks(visit.data);
+    }
     if (correction && diagnosis && property === "resolvedDate" && !value) pruneBaseline(state2);
     let linksChanged = false;
     if (keys[0] === "diagnosis") {
@@ -3252,6 +3447,7 @@
   function pruneBaseline(state2) {
     if (!state2.updateBaseline) return;
     const present = {
+      subjects: state2.subjects,
       conditions: state2.conditions,
       diagnosis: state2.diagnosis,
       restorations: state2.history.restorations,
@@ -3575,6 +3771,7 @@
   var savedRevision = 0;
   var toastTimer;
   var busy = false;
+  var pendingPhotoStage = "before";
   var pendingImport = null;
   function notify(message) {
     $("toast").textContent = message;
@@ -3684,6 +3881,9 @@
     const control = multiline ? `<textarea ${common} rows="3">${escape2(val)}</textarea>` : `<input type="${type}" ${common} value="${escape2(val)}"${unit ? ' placeholder="m"' : ""}>`;
     return `<label class="field${wide ? " wide" : ""}"><span>${escape2(label2)}${fixed ? ' <span aria-label="non modificabile">\u{1F512}</span>' : ""}${unit ? " <small>(m)</small>" : ""}</span>${control}</label>`;
   }
+  function fixedField(label2, value, wide = true) {
+    return field2(label2, "", { fixed: true, value, wide });
+  }
   function band2(title) {
     return `<h2 class="section-heading">${escape2(title)}</h2>`;
   }
@@ -3714,7 +3914,17 @@
     const general = (label2, key, options = {}) => field2(label2, "general." + key, options);
     return `<div class="first-layout"><div><div class="fields">${field2("ID scheda", "general.id", { wide: true })}${field2("Data", "general.date", { type: "date" })}${field2("Ora", "general.time", { type: "time" })}</div>
   ${band2("1. IDENTIFICAZIONE DEL BENE")}<div class="fields">${general("Oggetto", "object", { wide: true })}${general("Cronologia", "chronology")}${general("Autore", "author")}${general("Quota s.l.m.", "altitude", { unit: true })}${general("Distanza dal Santuario", "distance", { unit: true })}${general("Complesso", "complex", { wide: true })}${general("Ente proprietario", "owner", { wide: true })}</div>
-  ${band2("2. SOGGETTO E DATI TECNICO-DIMENSIONALI")}<div class="fields">${general("Soggetto", "subject", { wide: true, multiline: true })}</div><div class="fields three wide-note">${general("Altezza H", "height", { unit: true })}${general("Larghezza L", "width", { unit: true })}${general("Profondit\xE0 P", "depth", { unit: true })}</div><div class="wide-note">${general("Materie e Tecniche", "materials", { multiline: true })}</div></div>${mapHtml()}</div>`;
+  ${band2("2. SOGGETTO E DATI TECNICO-DIMENSIONALI")}${subjectsEditor()}<div class="fields three wide-note">${general("Altezza H", "height", { unit: true })}${general("Larghezza L", "width", { unit: true })}${general("Profondit\xE0 P", "depth", { unit: true })}</div><div id="materialsEditor" class="wide-note">${materialsEditor()}</div></div>${mapHtml()}</div>`;
+  }
+  function subjectsEditor() {
+    return `<h3>Soggetto</h3>${SURFACES.map((group) => `<section class="subject-group"><h4>${escape2(group.title)}</h4>${state.subjects.map((row, i) => row.surface === group.key ? `<div class="subject-row">${field2("Soggetto", `subjects.${i}.name`)}<button type="button" class="remove subject-remove" data-action="remove-subject" data-index="${i}" aria-label="Rimuovi soggetto" title="Rimuovi soggetto">\u2212</button></div>` : "").join("")}<button class="add-button" type="button" data-action="add-subject" data-surface="${group.key}">\uFF0B Aggiungi soggetto</button></section>`).join("")}`;
+  }
+  function materialsEditor() {
+    const rows = activeSubjects(state);
+    return `<h3>Materie e tecniche</h3>${rows.length ? `<div class="table-wrap"><table class="materials-table"><thead><tr><th scope="col">Soggetto</th><th scope="col">Materie e tecniche</th></tr></thead><tbody>${rows.map((row) => {
+      const i = state.subjects.indexOf(row);
+      return `<tr><th scope="row">${escape2(row.name)}<small>${escape2(exposureFor(row))}</small></th><td>${field2("Materie e tecniche", `subjects.${i}.materials`, { multiline: true })}</td></tr>`;
+    }).join("")}</tbody></table></div>` : '<p class="empty">Inserisci i soggetti per compilare materie e tecniche.</p>'}${state.materialsNotes ? field2("Ulteriori materie e tecniche della scheda importata", "materialsNotes", { multiline: true }) : ""}`;
   }
   function historyCards(key, title) {
     return `${band2(title)}${state.history[key].map((r, i) => `<article class="repeat-card"><div class="card-top"><h3>${escape2(title)} \xB7 ${i + 1}</h3>${removeButton("remove-history", i, `data-key="${key}"`)}</div><div class="fields">${field2("Data", `history.${key}.${i}.date`)}${field2("Azione", `history.${key}.${i}.action`, { multiline: true, wide: true })}</div></article>`).join("")}<div class="repeat-actions">${addButton("Aggiungi intervento", "add-history", `data-key="${key}"`)}</div>`;
@@ -3723,7 +3933,7 @@
     return `${band2("3. STORICO MANUTENTIVO")}${historyCards("restorations", "Interventi di RESTAURO precedenti")}${historyCards("maintenance", "Interventi di MANUTENZIONE precedenti")}`;
   }
   function conditionsSection() {
-    return `${band2("4. STATO CONSERVATIVO ATTUALE")}${state.conditions.map((r, i) => `<article class="repeat-card condition-card"><div class="card-top"><h3>Stato conservativo \xB7 ${i + 1}</h3>${removeButton("remove-condition", i)}</div>${field2("Data del rilievo", `conditions.${i}.date`, { type: "date" })}${field2("Esposizione", `conditions.${i}.exposure`)}${choices2("Metodologia Ispezione", `conditions.${i}.methods`, METHODS, true)}${field2("Valutazione sintetica", `conditions.${i}.assessment`, { multiline: true })}</article>`).join("")}<div class="repeat-actions">${addButton("Aggiungi stato conservativo", "add-condition")}</div>`;
+    return `${band2("4. STATO CONSERVATIVO ATTUALE")}${state.conditions.map((r, i) => `<article class="repeat-card condition-card"><div class="card-top"><h3>${escape2(r.subject || "Stato conservativo")} \xB7 ${i + 1}</h3>${state.conditions.filter((row) => row.subjectId === r.subjectId).length > 1 ? removeButton("remove-condition", i) : ""}</div>${field2("Data del rilievo", `conditions.${i}.date`, { type: "date" })}${fixedField("Soggetto", r.subject)}${fixedField("Esposizione", r.exposure)}${choices2("Metodologia Ispezione", `conditions.${i}.methods`, METHODS, true)}${field2("Valutazione sintetica", `conditions.${i}.assessment`, { multiline: true })}${r.subjectId ? `<div class="repeat-actions">${addButton("Aggiungi rilievo per questo soggetto", "add-condition", `data-subject="${escape2(r.subjectId)}"`)}</div>` : ""}</article>`).join("")}${!state.conditions.length ? '<p class="empty">Inserisci prima i soggetti nella sezione di identificazione del bene.</p>' : ""}`;
   }
   var diagnosisHeaders = [
     "ID",
@@ -3765,7 +3975,7 @@
     if (container) container.innerHTML = priorityCards();
   }
   function photosSection() {
-    return `${band2("6. ATLANTE FOTOGRAFICO")}<div class="photo-actions"><button type="button" data-action="camera" class="primary">Scatta foto</button><button type="button" data-action="photos">Carica foto</button></div><div class="photo-grid">${state.photos.map((p, i) => `<article class="photo-card"><img src="${escape2(p.data)}" alt="Fotografia ${i + 1}"><div><span>Foto ${i + 1} \xB7 Inserita il ${escape2(displayDate(p.insertedDate || p.surveyDate))}</span>${removeButton("remove-photo", i)}</div>${field2("Didascalia", `photos.${i}.caption`, { multiline: true })}</article>`).join("")}</div>${!state.photos.length ? '<p class="empty">Aggiungi le fotografie del sopralluogo.</p>' : ""}`;
+    return PHOTO_STAGES.map((stage) => `<section class="photo-stage" data-photo-stage="${stage.key}">${band2(photoTitle(stage))}<div class="photo-actions"><button type="button" data-action="camera" data-stage="${stage.key}" class="primary">Scatta foto</button><button type="button" data-action="photos" data-stage="${stage.key}">Carica foto</button></div><div class="photo-grid">${state.photos.map((p, i) => photoStage(p) === stage.key ? `<article class="photo-card"><img src="${escape2(p.data)}" alt="Fotografia ${i + 1}"><div><span>Foto ${i + 1} \xB7 Inserita il ${escape2(displayDate(p.insertedDate || p.surveyDate))}</span>${removeButton("remove-photo", i)}</div>${field2("Didascalia", `photos.${i}.caption`, { multiline: true })}</article>` : "").join("")}</div>${!state.photos.some((photo) => photoStage(photo) === stage.key) ? '<p class="empty">Aggiungi le fotografie del sopralluogo.</p>' : ""}</section>`).join("");
   }
   function immediateSection() {
     const derived = state.diagnosis.map((row, index) => row.resolvedDate ? `<article class="repeat-card immediate-card">${diagnosticContextTable([row], "Eseguito in data", "resolvedDate")}${field2("Azioni condotte in loco", `diagnosis.${index}.resolvedAction`, { wide: true, multiline: true, value: row.resolvedAction })}</article>` : "").join("");
@@ -3843,6 +4053,7 @@
       for (const control of form.querySelectorAll("button, input, select, textarea")) control.disabled = value;
   }
   function render() {
+    if (syncSubjectLinks(state, { createConditions: true })) changed();
     if (syncDiagnosticLinks(state)) changed();
     const section = SECTION_DEFINITIONS[state.section];
     syncPageLock();
@@ -3881,6 +4092,10 @@
     const linksChanged = set(el.dataset.path, el.value);
     el.setCustomValidity("");
     changed();
+    if (/^subjects\.\d+\.name$/.test(el.dataset.path)) {
+      const editor = $("materialsEditor");
+      if (editor) editor.innerHTML = materialsEditor();
+    }
     if (linksChanged) refreshPriorities();
   });
   $("sectionContent").addEventListener("change", (event) => {
@@ -3906,11 +4121,13 @@
     } else if (el.type === "radio") {
       if (el.checked) linksChanged = set(el.dataset.path, el.value);
     } else linksChanged = set(el.dataset.path, el.value);
-    if (el.tagName === "SELECT") {
+    if (el.tagName === "SELECT" && el.dataset.path.endsWith(".risk")) {
       el.className = "risk-" + ({ BASSO: "low", MEDIO: "medium", ALTO: "high" }[el.value] || "");
     }
     changed();
-    if (el.dataset.path.endsWith(".risk")) {
+    if (el.dataset.path.endsWith(".stage")) {
+      render();
+    } else if (el.dataset.path.endsWith(".risk")) {
       render();
     } else if (linksChanged) refreshPriorities();
   });
@@ -3937,10 +4154,12 @@
     const { action, key, row } = button.dataset;
     const i = Number(button.dataset.index);
     if (action === "camera") {
+      pendingPhotoStage = button.dataset.stage || "before";
       $("cameraInput").click();
       return;
     }
     if (action === "photos") {
+      pendingPhotoStage = button.dataset.stage || "before";
       $("photoInput").click();
       return;
     }
@@ -3958,6 +4177,12 @@
       }
     }
     switch (action) {
+      case "add-subject":
+        state.subjects.push(subjectRecord(button.dataset.surface));
+        break;
+      case "remove-subject":
+        removeSubject(state, i, { correction: pageUnlocked() });
+        break;
       case "add-history":
         state.history[key].push(historyRecord());
         break;
@@ -3965,7 +4190,17 @@
         state.history[key].splice(i, 1);
         break;
       case "add-condition":
-        state.conditions.push({ ...conditionRecord(), date: state.survey.date });
+        {
+          const subject = state.subjects.find((row2) => row2.id === button.dataset.subject);
+          if (!(subject == null ? void 0 : subject.name.trim())) return;
+          state.conditions.push({
+            ...conditionRecord(),
+            subjectId: subject.id,
+            subject: subject.name,
+            exposure: exposureFor(subject),
+            date: state.survey.date
+          });
+        }
         break;
       case "remove-condition":
         state.conditions.splice(i, 1);
@@ -4166,12 +4401,14 @@
   async function insertPhotos(files2) {
     if (busy || !state || !files2.length) return;
     const target = state;
+    const stage = pendingPhotoStage;
     let failures = 0, added = 0;
     setBusy(true);
     try {
       for (const file of files2) {
         try {
           const photo = await readPhoto(file, target.survey.date);
+          photo.stage = stage;
           if (state !== target) return;
           target.photos.push(photo);
           added++;

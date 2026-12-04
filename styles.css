@@ -1175,3 +1175,16 @@ select:disabled { color: var(--readonly-text); opacity: 1; background: var(--dis
 .asset-dialog { width: min(680px, calc(100% - 28px)); }
 .asset-actions { justify-content: center; margin-top: 24px; }
 .asset-open { min-height: 56px; }
+/* Soggetti collegati e atlanti indipendenti; i controlli ereditano il tema. */
+.subject-group { margin: 1rem 0 1.5rem; }
+.subject-group h4 { margin: .6rem 0; }
+.subject-row { display: flex; align-items: flex-end; gap: .6rem; margin-bottom: .65rem; }
+.subject-row .field { flex: 1; min-width: 0; margin: 0; }
+.subject-remove { flex: 0 0 2.8rem; min-height: 2.8rem; font-size: 1.5rem; }
+.materials-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.materials-table th, .materials-table td { padding: .7rem; border: 1px solid var(--table-border); vertical-align: top; overflow-wrap: anywhere; }
+.materials-table th:first-child { width: 35%; text-align: left; }
+.materials-table th small { display: block; font-weight: normal; margin-top: .3rem; }
+.materials-table textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+.materials-table .field { margin: 0; }
+.photo-stage + .photo-stage { margin-top: 2rem; }

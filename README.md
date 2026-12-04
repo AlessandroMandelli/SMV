@@ -1,10 +1,23 @@
-# Schede Restauro 3.6.26
+# Schede Restauro 3.6.27
 
 PWA per il Sacro Monte di Varese, utilizzabile offline su desktop e telefono. Esporta PDF, Word modificabile e JSON. Lo ZIP contiene il sito già compilato, pronto per GitHub Pages senza npm o un server applicativo.
 
-## Novità della revisione
+## Novità della revisione 3.6.27
 
-- Ingrandita la mappa della prima pagina nel Word e nel PDF: si estende simmetricamente ai lati e verso il basso, mantenendo le proporzioni originali. Il titolo LOCALIZZAZIONE BENE e il bordo superiore della mappa conservano la propria posizione; checkbox e tracciato del Viale rimangono allineati alla planimetria.
+- Soggetti inseribili con + e −, in due gruppi: Superfici interne e Superfici esterne. Ogni gruppo parte con un campo vuoto. Le anagrafiche dei beni già presenti nel catalogo sono conservate; non sono inclusi dati o fotografie di esempio.
+- Materie e tecniche si compila in una tabella: soggetto ereditato nella prima colonna e testo libero nella seconda. I collegamenti usano identificativi stabili: rinominare una voce conserva materiali e valutazioni.
+- Lo stato conservativo riprende automaticamente Soggetto ed Esposizione (Interna/Esterna). Per ogni soggetto è disponibile un primo blocco di valutazione e si possono aggiungere ulteriori rilievi. Le protezioni dei sopralluoghi precedenti e lo sblocco per correggerli rimangono disponibili.
+- Nei documenti, Data del rilievo, Soggetto, Esposizione, Metodologia e Valutazione sono mantenuti insieme. I soggetti e i materiali conservano la presentazione a elenco della prima scheda.
+- Le continuazioni della prima pagina utilizzano tutta la larghezza utile, senza mantenere la colonna affiancata alla mappa.
+- Nel Word ogni a capo del testo è un paragrafo nativo, non un'interruzione manuale. Superfici interne e la prima voce dei materiali iniziano sotto la rispettiva etichetta. Aggiunto un paragrafo vuoto prima di Dimensioni e Materie e Tecniche.
+- Nel PDF Azioni condotte in loco e Azione nelle azioni preventive iniziano sulla stessa riga dell'etichetta, ignorando solo gli spazi e gli a capo iniziali del valore per la stampa.
+- Tre atlanti indipendenti, con lo stesso funzionamento precedente: ATLANTE FOTOGRAFICO - Prima dell'intervento; ATLANTE FOTOGRAFICO - Durante l'intervento; ATLANTE FOTOGRAFICO - Dopo l'intervento. I titoli mantengono lo sfondo evidenziato. Ogni gruppo compilato inizia su una nuova pagina; ciascuna pagina contiene fino a quattro fotografie. I gruppi vuoti sono omessi interamente, anche quando tutti e tre sono vuoti.
+- JSON schema 3: lettura compatibile con gli schemi 1 e 2. Le fotografie delle schede precedenti, prive di fase, sono conservate in Prima dell'intervento. I materiali importati non assegnabili con certezza a un soggetto sono conservati in un campo aggiuntivo modificabile, senza attribuzioni arbitrarie. Anche lo storico mantiene i dati e i metadati fotografici.
+- Aggiornati bundle e cache alla 3.6.27. Conservati compressione fotografica, nomi dei file, tema automatico, footer e salvataggio ZIP per più formati.
+
+## Mappa della 3.6.26 conservata
+
+Ingrandita la mappa della prima pagina nel Word e nel PDF: si estende simmetricamente ai lati e verso il basso, mantenendo le proporzioni originali. Il titolo LOCALIZZAZIONE BENE e il bordo superiore della mappa conservano la propria posizione; checkbox e tracciato del Viale rimangono allineati alla planimetria.
 
 ## Correzioni già incluse nella 3.6.25
 
@@ -70,7 +83,7 @@ Conservati i checkbox separati di Grotta e VI Cappella, le altre coordinate, il 
 
 ## Pubblicazione
 
-Estrai lo ZIP e carica tutti i file e le cartelle nella radice della repository, sostituendo quelli della versione precedente. `index.html`, `styles.css`, `app.bundle.js`, `sw.js` e `manifest.webmanifest` devono trovarsi accanto alle cartelle `assets`, `js`, `vendor` e `tools`. Non caricare lo ZIP senza estrarlo. Se presente nella vecchia versione, elimina anche `assets/home-landscape.png`, che non è più utilizzato. Attendi il completamento di GitHub Pages. La cache 3.6.26 sostituisce quella precedente senza cancellare la bozza; una scheda in compilazione non viene ricaricata forzatamente. Dalla 3.6.23 puoi applicare il nuovo codice con Opzioni, Cerca aggiornamenti.
+Estrai lo ZIP e carica tutti i file e le cartelle nella radice della repository, sostituendo quelli della versione precedente. `index.html`, `styles.css`, `app.bundle.js`, `sw.js` e `manifest.webmanifest` devono trovarsi accanto alle cartelle `assets`, `js`, `vendor` e `tools`. Non caricare lo ZIP senza estrarlo. Se presente nella vecchia versione, elimina anche `assets/home-landscape.png`, che non è più utilizzato. Attendi il completamento di GitHub Pages. La cache 3.6.27 sostituisce quella precedente senza cancellare la bozza; una scheda in compilazione non viene ricaricata forzatamente. Dalla 3.6.23 puoi applicare il nuovo codice con Opzioni, Cerca aggiornamenti.
 
 Per il primo passaggio dalla 3.6.22, che non contiene il nuovo pulsante, ricarica l'app con connessione, attendi il controllo iniziale e ricaricala di nuovo se mostra ancora la versione precedente. Dalla 3.6.23 in poi puoi usare Cerca aggiornamenti. La ricerca riguarda il percorso da cui hai aperto l'app, anche se la repository ha un nome diverso da SMV.
 
