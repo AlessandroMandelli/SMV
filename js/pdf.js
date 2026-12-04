@@ -515,6 +515,7 @@ function immediate(report, state) {
   const dated = surveyEntries(state).length > 1;
   flow.section(IMMEDIATE_TITLE, rows.length ? 20 : 0);
   rows.forEach((row) => {
+    const action = row.action?.trimStart() || "";
     const headers = ["ID", "Macro-Area", "Elemento", "Patologia", "Cause principali", "Eseguito in data"];
     const values = [row.reference, row.area, row.element, row.pathology, row.causes,
       displayDate(row.date || state.immediate.executedDate)];
@@ -526,8 +527,8 @@ function immediate(report, state) {
       Math.max(...values.map((text, i) => report.wrap(text, widths[i]).length)) * TYPE.leading + 20;
     const height = tableHeight +
       (dated ? flow.paragraphHeight("Sopralluogo:", displayDate(row.surveyDate)) : 0) +
-      (hasText(row.action)
-        ? flow.paragraphHeight("Azioni condotte in loco:", row.action.trimStart())
+      (hasText(action)
+        ? TYPE.leading + flow.paragraphHeight("", action)
         : 0) +
       12;
     // Le date differenti non interrompono il flusso. Teniamo insieme una voce
@@ -536,7 +537,11 @@ function immediate(report, state) {
     flow.ensure(keepTogether ? height : 18);
     if (dated) flow.paragraph("Sopralluogo:", displayDate(row.surveyDate), { keepTogether });
     flow.table(headers, [values], weights);
-    flow.paragraph("Azioni condotte in loco:", row.action?.trimStart(), { keepTogether });
+    if (hasText(action)) {
+      flow.ensure(TYPE.leading * 2);
+      flow.paragraph("Azioni condotte in loco:", "", { showEmpty: true, after: 0 });
+      flow.paragraph("", action, { keepTogether: false });
+    }
     flow.y += 12;
   });
   flow.box("Note aggiuntive:", state.immediate.notes, {

@@ -169,6 +169,7 @@ function field(
     fixed = false,
     value,
     unit = false,
+    labelVisible = true,
   } = {},
 ) {
   const val = value ?? get(path);
@@ -179,7 +180,7 @@ function field(
   const control = multiline
     ? `<textarea ${common} rows="3">${escape(val)}</textarea>`
     : `<input type="${type}" ${common} value="${escape(val)}"${unit ? ' placeholder="m"' : ""}>`;
-  return `<label class="field${wide ? " wide" : ""}"><span>${escape(label)}${fixed ? ' <span aria-label="non modificabile">🔒</span>' : ""}${unit ? " <small>(m)</small>" : ""}</span>${control}</label>`;
+  return `<label class="field${wide ? " wide" : ""}${labelVisible ? "" : " field-label-hidden"}"><span>${escape(label)}${fixed ? ' <span aria-label="non modificabile">🔒</span>' : ""}${unit ? " <small>(m)</small>" : ""}</span>${control}</label>`;
 }
 function fixedField(label, value, wide = true) {
   return field(label, "", { fixed: true, value, wide });
@@ -193,11 +194,11 @@ function removeButton(action, index, extra = "") {
 function addButton(label, action, extra = "") {
   return `<button class="add-button" type="button" data-action="${action}" ${extra}>＋ ${escape(label)}</button>`;
 }
-function riskField(label, path) {
+function riskField(label, path, { labelVisible = true } = {}) {
   const value = get(path);
   const source = inheritedRiskSource(state, path);
   const title = source ? ` title="Ereditato dal livello di rischio di ${escape(source.reference)}"` : "";
-  return `<label class="field"><span>${escape(label)}</span><select ${fieldIsLocked(path) ? 'disabled aria-readonly="true"' : ""}${title} data-path="${path}" class="risk-${String(value).toLowerCase().replace("basso", "low").replace("medio", "medium").replace("alto", "high")}"><option value="">—</option>${RISKS.map((r) => `<option${r === value ? " selected" : ""}>${r}</option>`).join("")}</select></label>`;
+  return `<label class="field${labelVisible ? "" : " field-label-hidden"}"><span>${escape(label)}</span><select ${fieldIsLocked(path) ? 'disabled aria-readonly="true"' : ""}${title} data-path="${path}" class="risk-${String(value).toLowerCase().replace("basso", "low").replace("medio", "medium").replace("alto", "high")}"><option value="">—</option>${RISKS.map((r) => `<option${r === value ? " selected" : ""}>${r}</option>`).join("")}</select></label>`;
 }
 function choices(label, path, values, multiple = false) {
   const value = get(path);
@@ -219,13 +220,13 @@ function firstSection() {
   ${band("2. SOGGETTO E DATI TECNICO-DIMENSIONALI")}${subjectsEditor()}<div class="fields three wide-note">${general("Altezza H", "height", { unit: true })}${general("Larghezza L", "width", { unit: true })}${general("Profondità P", "depth", { unit: true })}</div><div id="materialsEditor" class="wide-note">${materialsEditor()}</div></div>${mapHtml()}</div>`;
 }
 function subjectsEditor() {
-  return `<h3>Soggetto</h3>${SURFACES.map(group => `<section class="subject-group"><h4>${escape(group.title)}</h4>${state.subjects.map((row, i) => row.surface === group.key ? `<div class="subject-row">${field("Soggetto", `subjects.${i}.name`)}<button type="button" class="remove subject-remove" data-action="remove-subject" data-index="${i}" aria-label="Rimuovi soggetto" title="Rimuovi soggetto">−</button></div>` : "").join("")}<button class="add-button" type="button" data-action="add-subject" data-surface="${group.key}">＋ Aggiungi soggetto</button></section>`).join("")}`;
+  return SURFACES.map(group => `<section class="subject-group"><h4>${escape(group.title)}</h4>${state.subjects.map((row, i) => row.surface === group.key ? `<div class="subject-row">${field("Soggetto · " + group.title, `subjects.${i}.name`, { labelVisible: false })}<button type="button" class="remove subject-remove" data-action="remove-subject" data-index="${i}" aria-label="Rimuovi soggetto" title="Rimuovi soggetto">−</button></div>` : "").join("")}<button class="add-button" type="button" data-action="add-subject" data-surface="${group.key}">＋ Aggiungi soggetto</button></section>`).join("");
 }
 function materialsEditor() {
   const rows = activeSubjects(state);
   return `<h3>Materie e tecniche</h3>${rows.length ? `<div class="table-wrap"><table class="materials-table"><thead><tr><th scope="col">Soggetto</th><th scope="col">Materie e tecniche</th></tr></thead><tbody>${rows.map(row => {
     const i = state.subjects.indexOf(row);
-    return `<tr><th scope="row">${escape(row.name)}<small>${escape(exposureFor(row))}</small></th><td>${field("Materie e tecniche", `subjects.${i}.materials`, { multiline: true })}</td></tr>`;
+    return `<tr><td>${field("Soggetto", `subjects.${i}.name`, { multiline: true, fixed: true, labelVisible: false })}</td><td>${field("Materie e tecniche", `subjects.${i}.materials`, { multiline: true, labelVisible: false })}</td></tr>`;
   }).join("")}</tbody></table></div>` : '<p class="empty">Inserisci i soggetti per compilare materie e tecniche.</p>'}${state.materialsNotes ? field("Ulteriori materie e tecniche della scheda importata", "materialsNotes", { multiline: true }) : ""}`;
 }
 function historyCards(key, title) {
@@ -250,13 +251,13 @@ const diagnosisHeaders = [
 function diagnosisRow(row, index) {
   const path = `diagnosis.${index}`;
   return `<tr role="row">
-    <td role="cell" class="diagnosis-id"><span class="diagnosis-id-label">ID</span><div class="diagnosis-id-controls"><strong class="degradation-reference">${escape(row.reference)}</strong><button type="button" class="remove diagnosis-remove" data-action="remove-diagnosis" data-index="${index}" aria-label="Rimuovi riga ${escape(row.reference)}" title="Rimuovi riga ${escape(row.reference)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button></div></td>
+    <td role="cell" class="diagnosis-id"><div class="diagnosis-id-controls"><strong class="degradation-reference">${escape(row.reference)}</strong><button type="button" class="remove diagnosis-remove" data-action="remove-diagnosis" data-index="${index}" aria-label="Rimuovi riga ${escape(row.reference)}" title="Rimuovi riga ${escape(row.reference)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button></div></td>
     ${["area", "element", "pathology", "causes"].map((key, column) =>
-      `<td role="cell">${field(diagnosisHeaders[column + 1], path + "." + key, { multiline: true })}</td>`,
+      `<td role="cell">${field(diagnosisHeaders[column + 1], path + "." + key, { multiline: true, labelVisible: false })}</td>`,
     ).join("")}
-    <td role="cell">${riskField("Livello di rischio", path + ".risk")}</td>
-    <td role="cell">${field("Data del rilievo", path + ".detectedDate", { type: "date" })}</td>
-    <td role="cell">${field("Risolto in data", path + ".resolvedDate", { type: "date" })}</td>
+    <td role="cell">${riskField("Livello di rischio", path + ".risk", { labelVisible: false })}</td>
+    <td role="cell">${field("Data del rilievo", path + ".detectedDate", { type: "date", labelVisible: false })}</td>
+    <td role="cell">${field("Risolto in data", path + ".resolvedDate", { type: "date", labelVisible: false })}</td>
   </tr>`;
 }
 function diagnosisSection() {
